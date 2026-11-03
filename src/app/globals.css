@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+/*
+ * Tokens semanticos do PLUTOS (design/tokens.tokens.json, camada semantic).
+ * Componentes usam apenas estes nomes. Tema automatico pelo sistema.
+ */
+:root {
+  --background: #f6f8fa;
+  --surface: #ffffff;
+  --surface-muted: #eef1f4;
+  --foreground: #17202a;
+  --fg-muted: #4d5864;
+  --border: #cdd4db;
+  --border-strong: #7d8a98;
+  --primary: #234e8a;
+  --primary-foreground: #ffffff;
+  --primary-hover: #1a3b6b;
+  --link: #2f62a3;
+  --ring: #2f62a3;
+  --destructive: #a81f17;
+  --destructive-bg: #fcebe9;
+  --warn: #7f5000;
+  --warn-bg: #fff5db;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0e151c;
+    --surface: #17202a;
+    --surface-muted: #252e38;
+    --foreground: #eef1f4;
+    --fg-muted: #aeb8c2;
+    --border: #38424d;
+    --border-strong: #7d8a98;
+    --primary: #92b4e0;
+    --primary-foreground: #0b1b33;
+    --primary-hover: #bcd2ee;
+    --link: #92b4e0;
+    --ring: #92b4e0;
+    --destructive: #ff8f80;
+    --destructive-bg: #331512;
+    --warn: #f2c14e;
+    --warn-bg: #2e2410;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-foreground: var(--foreground);
+  --color-fg-muted: var(--fg-muted);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-link: var(--link);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-destructive-bg: var(--destructive-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --font-sans: "Atkinson Hyperlegible Next", "Segoe UI", system-ui, sans-serif;
+  --radius-md: 0.25rem;
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.625rem;
+}
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
