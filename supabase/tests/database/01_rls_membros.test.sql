@@ -1,13 +1,14 @@
 -- pgTAP: isolamento entre membros, papel protegido, ativo, consentimento e exclusao.
 begin;
-select plan(32);
+select plan(33);
 
--- Fixtures (como postgres): 4 usuarios de Auth; o gatilho cria os membros.
-insert into auth.users (id, aud, role, email) values
-  ('aaaaaaaa-0000-0000-0000-00000000000a', 'authenticated', 'authenticated', 'a@teste.local'),
-  ('bbbbbbbb-0000-0000-0000-00000000000b', 'authenticated', 'authenticated', 'b@teste.local'),
-  ('cccccccc-0000-0000-0000-00000000000c', 'authenticated', 'authenticated', 'c@teste.local'),
-  ('dddddddd-0000-0000-0000-00000000000d', 'authenticated', 'authenticated', 'd@teste.local');
+-- Fixtures (como postgres): 4 usuarios de Auth CONVIDADOS (invited_at preenchido,
+-- como faz o invite do Auth); o gatilho cria os membros ativos (R-04).
+insert into auth.users (id, aud, role, email, invited_at) values
+  ('aaaaaaaa-0000-0000-0000-00000000000a', 'authenticated', 'authenticated', 'a@teste.local', now()),
+  ('bbbbbbbb-0000-0000-0000-00000000000b', 'authenticated', 'authenticated', 'b@teste.local', now()),
+  ('cccccccc-0000-0000-0000-00000000000c', 'authenticated', 'authenticated', 'c@teste.local', now()),
+  ('dddddddd-0000-0000-0000-00000000000d', 'authenticated', 'authenticated', 'd@teste.local', now());
 
 -- A, B e C consentiram; D (sem consentimento) nao.
 insert into public.consentimento (membro_id, versao_termo) values
@@ -19,7 +20,7 @@ insert into public.consentimento (membro_id, versao_termo) values
 select is((select papel from public.membro where id = 'aaaaaaaa-0000-0000-0000-00000000000a'),
           'familiar', 'gatilho: novo usuario vira membro familiar');
 select is((select ativo from public.membro where id = 'aaaaaaaa-0000-0000-0000-00000000000a'),
-          true, 'gatilho: novo membro nasce ativo');
+          true, 'gatilho: usuario convidado nasce ativo');
 select is((select count(*) from public.membro), 4::bigint, 'gatilho: um membro por usuario de Auth');
 
 -- ===== Sessao de A =====
@@ -73,6 +74,8 @@ select throws_ok($$select * from public.membro$$, '42501', null, 'anon nao le me
 select throws_ok($$select * from public.consentimento$$, '42501', null, 'anon nao le consentimento');
 -- 17
 select throws_ok($$select public.excluir_minha_conta()$$, '42501', null, 'anon nao executa excluir_minha_conta');
+-- 17b (R-07 / A-05)
+select throws_ok($$select * from public.meu_estado()$$, '42501', null, 'anon nao executa meu_estado');
 
 -- ===== Defesa em profundidade: gatilho protege papel mesmo com grant e politica de UPDATE =====
 reset role;

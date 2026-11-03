@@ -1,46 +1,230 @@
--- pgTAP: C-01 (toda tabela de public com RLS, anon sem acesso) e SEC-001 (papeis de jobs).
+-- pgTAP: C-01 (toda tabela de public com RLS, anon sem acesso), SEC-001 (papeis de
+-- jobs), SEC-002 (papel nao editavel) e SEC-005 (vazamento indireto): catalogo de
+-- privilegios por tabela, COLUNA, view materializada, sequencia e EXECUTE por papel.
 begin;
-select plan(11);
+select plan(31);
 
--- C-01: nenhuma tabela de public sem RLS
+-- ---------------------------------------------------------------------------
+-- Consultas de catalogo reutilizadas (funcoes temporarias; somem com a sessao).
+-- Cada uma devolve a quantidade de violacoes; o esperado e 0.
+-- ---------------------------------------------------------------------------
+-- anon com qualquer privilegio (tabela, coluna ou sequencia) em relacao de public
+create function pg_temp.n_anon_em_relacoes() returns bigint language sql as $$
+  select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public'
+     and ((c.relkind in ('r', 'p', 'v', 'm', 'f')
+           and (has_any_column_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
+                or has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')))
+       or (c.relkind = 'S' and has_sequence_privilege('anon', c.oid, 'USAGE,SELECT,UPDATE')));
+$$;
+-- anon (ou PUBLIC, que anon herda) com EXECUTE em funcao de public
+create function pg_temp.n_funcoes_anon() returns bigint language sql as $$
+  select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public'
+     and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+     and (has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('public', p.oid, 'EXECUTE'));
+$$;
+-- PUBLIC com EXECUTE em funcao de public ou private
+create function pg_temp.n_funcoes_public() returns bigint language sql as $$
+  select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname in ('public', 'private')
+     and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+     and has_function_privilege('public', p.oid, 'EXECUTE');
+$$;
+-- views materializadas de public acessiveis a anon/authenticated (ignoram RLS)
+create function pg_temp.n_matviews_expostas() returns bigint language sql as $$
+  select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relkind = 'm'
+     and (has_any_column_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
+          or has_any_column_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,REFERENCES'));
+$$;
+-- colunas de membro com INSERT/UPDATE para authenticated (inclui grant por coluna)
+create function pg_temp.n_escrita_membro() returns bigint language sql as $$
+  select count(*) from pg_attribute a
+   where a.attrelid = 'public.membro'::regclass and a.attnum > 0 and not a.attisdropped
+     and has_column_privilege('authenticated', a.attrelid, a.attnum, 'INSERT,UPDATE');
+$$;
+
+-- ---------------------------------------------------------------------------
+-- C-01: RLS e politicas
+-- ---------------------------------------------------------------------------
+-- 1
 select is(
   (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relrowsecurity),
   0::bigint, 'C-01: toda tabela de public tem RLS habilitado');
 
--- C-01: toda tabela de public tem pelo menos uma politica
+-- 2
 select is(
   (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind in ('r', 'p')
       and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname)),
   0::bigint, 'C-01: toda tabela de public tem politica');
 
--- C-01: anon sem privilegio em nenhuma tabela de public
+-- 3
 select is(
   (select count(*) from information_schema.role_table_grants
     where table_schema = 'public' and grantee = 'anon'),
   0::bigint, 'C-01: anon sem privilegios em tabelas de public');
 
--- C-01: views de public precisam ser security_invoker
+-- 4
 select is(
   (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'v'
       and not coalesce('security_invoker=true' = any (c.reloptions), false)),
   0::bigint, 'C-01: views de public sao security_invoker');
 
--- SEC-002: nenhuma politica de escrita em membro
+-- ---------------------------------------------------------------------------
+-- R-07: privilegios por coluna, matview, foreign table e sequencia
+-- ---------------------------------------------------------------------------
+-- 5
+select is(
+  (select count(*) from information_schema.column_privileges
+    where table_schema = 'public' and grantee = 'anon'),
+  0::bigint, 'R-07: anon sem privilegio por coluna em public (column_privileges)');
+
+-- 6
+select is(pg_temp.n_anon_em_relacoes(), 0::bigint,
+  'R-07: anon sem nenhum privilegio em tabelas, views, matviews, foreign tables, colunas e sequencias de public');
+
+-- 7
+select is(pg_temp.n_matviews_expostas(), 0::bigint,
+  'SEC-005: nenhuma view materializada de public acessivel a anon/authenticated (ignoram RLS)');
+
+-- ---------------------------------------------------------------------------
+-- SEC-002: papel e demais colunas de membro nao editaveis pela API
+-- ---------------------------------------------------------------------------
+-- 8
 select is(
   (select count(*) from pg_policies where schemaname = 'public' and tablename = 'membro' and cmd <> 'SELECT'),
   0::bigint, 'SEC-002: membro sem politica de escrita');
 
--- SEC-002: authenticated sem privilegio de escrita em membro
+-- 9 (tabela e COLUNA)
+select is(pg_temp.n_escrita_membro(), 0::bigint,
+  'SEC-002: authenticated sem INSERT/UPDATE em nenhuma coluna de membro');
+
+-- 10
 select is(
   (select count(*) from information_schema.role_table_grants
     where table_schema = 'public' and table_name = 'membro' and grantee = 'authenticated'
       and privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE')),
-  0::bigint, 'SEC-002: authenticated sem INSERT/UPDATE/DELETE em membro');
+  0::bigint, 'SEC-002: authenticated sem INSERT/UPDATE/DELETE/TRUNCATE em membro (tabela)');
 
--- SEC-001: papeis de jobs existem, sem login, sem superuser, sem bypassrls, sem heranca
+-- 11 consentimento: sem UPDATE/DELETE/TRUNCATE (tabela e coluna)
+select is(
+  (select count(*) from pg_attribute a
+    where a.attrelid = 'public.consentimento'::regclass and a.attnum > 0 and not a.attisdropped
+      and has_column_privilege('authenticated', a.attrelid, a.attnum, 'UPDATE'))
+  + (case when has_table_privilege('authenticated', 'public.consentimento', 'UPDATE,DELETE,TRUNCATE') then 1 else 0 end),
+  0::bigint, 'consentimento: authenticated sem UPDATE (tabela/coluna), DELETE e TRUNCATE');
+
+-- 12 consentimento: INSERT somente nas colunas membro_id e versao_termo
+select is(
+  (select array_agg(a.attname::text order by a.attname::text) from pg_attribute a
+    where a.attrelid = 'public.consentimento'::regclass and a.attnum > 0 and not a.attisdropped
+      and has_column_privilege('authenticated', a.attrelid, a.attnum, 'INSERT')),
+  array['membro_id', 'versao_termo'],
+  'consentimento: INSERT por coluna restrito a membro_id e versao_termo');
+
+-- ---------------------------------------------------------------------------
+-- R-01 / SEC-005: EXECUTE por papel em funcoes
+-- ---------------------------------------------------------------------------
+-- 13
+select is(pg_temp.n_funcoes_anon(), 0::bigint,
+  'R-01: anon (e PUBLIC) sem EXECUTE em qualquer funcao de public');
+
+-- 14
+select is(pg_temp.n_funcoes_public(), 0::bigint,
+  'R-01: PUBLIC sem EXECUTE em funcoes de public e private');
+
+-- 15 lista explicita do que authenticated pode chamar como RPC em public
+select is(
+  (select coalesce(array_agg(p.proname::text order by p.proname::text), '{}') from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+      and has_function_privilege('authenticated', p.oid, 'EXECUTE')),
+  array['excluir_minha_conta', 'meu_estado'],
+  'R-01: authenticated executa em public somente a lista explicita (excluir_minha_conta, meu_estado)');
+
+-- 16 job_* sem EXECUTE em funcoes de public/private
+select is(
+  (select count(*) from (values ('job_coleta'), ('job_analise'), ('job_manutencao'), ('job_ml')) j(r),
+        pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'private')
+      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+      and has_function_privilege(j.r, p.oid, 'EXECUTE')),
+  0::bigint, 'R-08: papeis de jobs sem EXECUTE em funcoes de public/private');
+
+-- 17 funcao NOVA em public (padrao seguro dos default privileges)
+create function public.zz_funcao_nova() returns int language sql as $$ select 1 $$;
+select is(
+  (select count(*) from (values ('anon'), ('authenticated'), ('public'), ('job_ml')) r(nome)
+    where has_function_privilege(r.nome, 'public.zz_funcao_nova()', 'EXECUTE')),
+  0::bigint, 'R-01: funcao nova em public nasce sem EXECUTE para anon/authenticated/PUBLIC/jobs');
+
+-- 18 funcao NOVA em private
+create function private.zz_funcao_nova() returns int language sql as $$ select 1 $$;
+select is(
+  (select count(*) from (values ('anon'), ('authenticated'), ('public'), ('job_ml')) r(nome)
+    where has_function_privilege(r.nome, 'private.zz_funcao_nova()', 'EXECUTE')),
+  0::bigint, 'R-01: funcao nova em private nasce sem EXECUTE para anon/authenticated/PUBLIC/jobs');
+
+-- 19-20 tabela e sequencia novas em public
+create table public.zz_tabela_nova (id bigint generated always as identity primary key, v text);
+select is(
+  (select count(*) from (values ('anon'), ('authenticated')) r(nome)
+    where has_any_column_privilege(r.nome, 'public.zz_tabela_nova', 'SELECT,INSERT,UPDATE,REFERENCES')
+       or has_table_privilege(r.nome, 'public.zz_tabela_nova', 'DELETE,TRUNCATE,TRIGGER')),
+  0::bigint, 'padrao seguro: tabela nova em public nasce sem privilegios para anon/authenticated');
+select is(
+  (select count(*) from (values ('anon'), ('authenticated')) r(nome)
+    where has_sequence_privilege(r.nome, 'public.zz_tabela_nova_id_seq', 'USAGE,SELECT,UPDATE')),
+  0::bigint, 'padrao seguro: sequencia nova em public nasce sem privilegios para anon/authenticated');
+
+-- 21 view materializada nova em public (padrao seguro)
+create materialized view public.zz_matview_nova as select 1 as x;
+select is(pg_temp.n_matviews_expostas(), 0::bigint,
+  'SEC-005: view materializada nova em public nasce inacessivel a anon/authenticated');
+
+-- ---------------------------------------------------------------------------
+-- Auto-teste do catalogo: cada deteccao precisa FALHAR quando a falha e introduzida
+-- ---------------------------------------------------------------------------
+-- 22 grant por coluna em membro (invisivel a role_table_grants)
+grant update (papel) on public.membro to authenticated;
+select is(pg_temp.n_escrita_membro(), 1::bigint,
+  'auto-teste: grant de UPDATE por coluna em membro e detectado');
+select is(
+  (select count(*) from information_schema.role_table_grants
+    where table_schema = 'public' and table_name = 'membro' and grantee = 'authenticated'
+      and privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE')),
+  0::bigint, 'auto-teste: role_table_grants NAO enxerga o grant por coluna (por isso o teste usa has_column_privilege)');
+revoke update (papel) on public.membro from authenticated;
+
+-- 24 EXECUTE concedido a anon e detectado
+grant execute on function public.zz_funcao_nova() to anon;
+select is(pg_temp.n_funcoes_anon(), 1::bigint, 'auto-teste: EXECUTE de anon em funcao de public e detectado');
+revoke execute on function public.zz_funcao_nova() from anon;
+
+-- 25 EXECUTE por PUBLIC e detectado
+grant execute on function public.zz_funcao_nova() to public;
+select is(pg_temp.n_funcoes_anon(), 1::bigint, 'auto-teste: EXECUTE herdado de PUBLIC e detectado');
+revoke execute on function public.zz_funcao_nova() from public;
+
+-- 26 matview exposta e detectada
+grant select on public.zz_matview_nova to anon;
+select is(pg_temp.n_matviews_expostas(), 1::bigint, 'auto-teste: matview acessivel a anon e detectada');
+revoke select on public.zz_matview_nova from anon;
+
+-- 27 sequencia exposta e detectada
+grant usage on sequence public.zz_tabela_nova_id_seq to anon;
+select is(pg_temp.n_anon_em_relacoes(), 1::bigint, 'auto-teste: sequencia acessivel a anon e detectada');
+revoke usage on sequence public.zz_tabela_nova_id_seq from anon;
+
+-- ---------------------------------------------------------------------------
+-- SEC-001: papeis de jobs
+-- ---------------------------------------------------------------------------
+-- 28
 select is(
   (select count(*) from pg_roles
     where rolname in ('job_coleta', 'job_analise', 'job_manutencao', 'job_ml')
@@ -48,32 +232,24 @@ select is(
       and not rolcreaterole and not rolcreatedb),
   4::bigint, 'SEC-001: 4 papeis de jobs, sem login/superuser/bypassrls/heranca');
 
--- SEC-001: papeis de jobs nao sao membros de outro papel
+-- 29
 select is(
   (select count(*) from pg_auth_members m join pg_roles r on r.oid = m.member
     where r.rolname in ('job_coleta', 'job_analise', 'job_manutencao', 'job_ml')),
   0::bigint, 'SEC-001: papeis de jobs nao herdam de outros papeis');
 
--- SEC-001: papeis de jobs sem acesso a membro/consentimento
-select is(
-  (select count(*) from (values ('job_coleta'), ('job_analise'), ('job_manutencao'), ('job_ml')) j(r),
-                        (values ('public.membro'), ('public.consentimento')) t(tb)
-    where has_table_privilege(j.r, t.tb, 'SELECT,INSERT,UPDATE,DELETE')),
-  0::bigint, 'SEC-001: papeis de jobs sem privilegio em membro/consentimento');
-
--- SEC-001: papeis de jobs sem CREATE em public, sem acesso a private e sem
--- nenhum privilegio em qualquer tabela de public (USAGE em public vem do PUBLIC
--- padrao do Postgres e e inofensivo sem grants de tabela).
+-- 30 (privilegios em tabelas e schemas, ja incluindo membro/consentimento)
 select is(
   (select count(*) from (values ('job_coleta'), ('job_analise'), ('job_manutencao'), ('job_ml')) j(r)
     where has_schema_privilege(j.r, 'public', 'CREATE')
        or has_schema_privilege(j.r, 'private', 'USAGE,CREATE')
        or exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
-                   where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm')
-                     and has_table_privilege(j.r, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))),
-  0::bigint, 'SEC-001: papeis de jobs sem CREATE em public, sem private e sem privilegio em tabelas de public');
+                   where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
+                     and (has_any_column_privilege(j.r, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
+                          or has_table_privilege(j.r, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')))),
+  0::bigint, 'SEC-001: papeis de jobs sem CREATE em public, sem private e sem privilegio (inclusive de coluna) em relacoes de public');
 
--- Funcoes SECURITY DEFINER do app fixam search_path vazio
+-- 31 Funcoes SECURITY DEFINER do app fixam search_path vazio
 select is(
   (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and p.prosecdef
