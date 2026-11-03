@@ -1,0 +1,2 @@
+-- Dados ficticios de desenvolvimento entram aqui nas proximas fatias.
+-- Esta fatia (M0) nao semeia dados.
