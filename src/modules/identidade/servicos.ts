@@ -42,10 +42,22 @@ export async function lerSituacaoAcesso(supabase: SupabaseClient): Promise<Situa
   return interpretarRespostaEstado(data);
 }
 
+/**
+ * Chaves do limitador. O bloqueio por e-mail inclui o IP (e:<email>|<ip>), para que
+ * terceiros nao travem o login de um e-mail alheio a partir de outra origem. Sem IP
+ * confiavel (cabecalho ausente) nao existe balde compartilhado: cai para o limite so
+ * por e-mail e o limite por IP nao e aplicado.
+ */
+function chavesLimite(email: string, ip: string | null): { chaveEmail: string; chaveIp: string | null } {
+  return ip === null
+    ? { chaveEmail: `e:${email}`, chaveIp: null }
+    : { chaveEmail: `e:${email}|${ip}`, chaveIp: `i:${ip}` };
+}
+
 export async function processarLogin(
   supabase: SupabaseClient,
   entrada: { email: unknown; senha: unknown },
-  ip: string,
+  ip: string | null,
   limites: Limitadores = LIMITADORES_PADRAO,
 ): Promise<ResultadoAcao> {
   const analise = loginSchema.safeParse(entrada);
@@ -55,11 +67,10 @@ export async function processarLogin(
   }
 
   const { email, senha } = analise.data;
-  const chaveEmail = `e:${email}`;
-  const chaveIp = `i:${ip}`;
+  const { chaveEmail, chaveIp } = chavesLimite(email, ip);
   const valores = { email };
 
-  if (limites.porEmail.bloqueado(chaveEmail) || limites.porIp.bloqueado(chaveIp)) {
+  if (limites.porEmail.bloqueado(chaveEmail) || (chaveIp !== null && limites.porIp.bloqueado(chaveIp))) {
     return { ok: false, erro: MSG.muitasTentativas, valores };
   }
 
@@ -69,7 +80,7 @@ export async function processarLogin(
     // So credencial recusada conta como tentativa; falha de rede ou servico nao.
     if (mensagem === MSG.loginIncorreto) {
       limites.porEmail.registrarFalha(chaveEmail);
-      limites.porIp.registrarFalha(chaveIp);
+      if (chaveIp !== null) limites.porIp.registrarFalha(chaveIp);
     }
     return { ok: false, erro: mensagem, valores };
   }
@@ -118,7 +129,7 @@ export async function processarConsentimento(
 export async function processarExclusaoConta(
   supabase: SupabaseClient,
   entrada: { senha: unknown; confirmo: unknown },
-  ip: string,
+  ip: string | null,
   limites: Limitadores = LIMITADORES_PADRAO,
 ): Promise<ResultadoAcao> {
   const analise = exclusaoSchema.safeParse(entrada);
@@ -128,9 +139,8 @@ export async function processarExclusaoConta(
   const email = usuario.user?.email;
   if (erroUsuario || !usuario.user || !email) return falha(MSG.sessaoExpirada);
 
-  const chaveEmail = `e:${email.toLowerCase()}`;
-  const chaveIp = `i:${ip}`;
-  if (limites.porEmail.bloqueado(chaveEmail) || limites.porIp.bloqueado(chaveIp)) {
+  const { chaveEmail, chaveIp } = chavesLimite(email.toLowerCase(), ip);
+  if (limites.porEmail.bloqueado(chaveEmail) || (chaveIp !== null && limites.porIp.bloqueado(chaveIp))) {
     return falha(MSG.muitasTentativas);
   }
 
@@ -143,7 +153,7 @@ export async function processarExclusaoConta(
     const mensagem = mensagemFalhaLogin(erroSenha);
     if (mensagem === MSG.loginIncorreto) {
       limites.porEmail.registrarFalha(chaveEmail);
-      limites.porIp.registrarFalha(chaveIp);
+      if (chaveIp !== null) limites.porIp.registrarFalha(chaveIp);
       return { ok: false, campos: { senha: MSG.senhaIncorreta } };
     }
     return falha(mensagem);

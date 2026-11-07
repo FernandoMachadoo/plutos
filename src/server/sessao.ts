@@ -5,12 +5,16 @@ import { decidirRota, type RotaDestino, type SituacaoAcesso } from "@/modules/id
 import { lerSituacaoAcesso } from "@/modules/identidade/servicos";
 import { criarClienteServidor } from "./supabase";
 
-/** IP do cliente para limitar tentativas (a Vercel define x-forwarded-for). */
-export async function obterIp(): Promise<string> {
+/**
+ * IP do cliente para limitar tentativas (a Vercel define x-forwarded-for; fora dela
+ * o cabecalho pode ser forjado). Devolve null se ausente ou invalido: nunca um
+ * valor fixo compartilhado.
+ */
+export async function obterIp(): Promise<string | null> {
   const cabecalhos = await headers();
   const encaminhado = cabecalhos.get("x-forwarded-for");
   const primeiro = encaminhado?.split(",")[0]?.trim();
-  return primeiro && primeiro.length <= 64 ? primeiro : "desconhecido";
+  return primeiro && primeiro.length <= 64 ? primeiro : null;
 }
 
 export async function obterSituacao(): Promise<SituacaoAcesso> {

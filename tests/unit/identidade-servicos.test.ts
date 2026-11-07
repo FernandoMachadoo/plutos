@@ -68,16 +68,44 @@ describe("processarLogin", () => {
     expect(rb).toMatchObject({ ok: false, erro: MSG.loginIncorreto });
   });
 
-  it("bloqueia apos 5 falhas do mesmo e-mail, sem chamar o Auth, e a mensagem nao depende do e-mail", async () => {
+  it("bloqueia apos 5 falhas do mesmo e-mail e IP, sem chamar o Auth, e a mensagem nao depende do e-mail", async () => {
     const limites = novosLimites();
     const f = criarSupabaseFalso({ erroSignIn: { status: 400, code: "invalid_credentials" } });
     for (let i = 0; i < 5; i++) {
-      await processarLogin(f.cliente, { email: "ana@x.com", senha: "errada" }, `10.0.0.${i}`, limites);
+      await processarLogin(f.cliente, { email: "ana@x.com", senha: "errada" }, "10.0.0.1", limites);
     }
     expect(f.auth.signInWithPassword).toHaveBeenCalledTimes(5);
-    const bloqueada = await processarLogin(f.cliente, { email: "ana@x.com", senha: "certa" }, "10.0.0.99", limites);
+    const bloqueada = await processarLogin(f.cliente, { email: "ana@x.com", senha: "certa" }, "10.0.0.1", limites);
     expect(bloqueada).toMatchObject({ ok: false, erro: MSG.muitasTentativas });
     expect(f.auth.signInWithPassword).toHaveBeenCalledTimes(5);
+  });
+
+  it("F-02: falhas vindas de outro IP nao travam o login legitimo do mesmo e-mail", async () => {
+    const limites = novosLimites();
+    const ruim = criarSupabaseFalso({ erroSignIn: { status: 400, code: "invalid_credentials" } });
+    for (let i = 0; i < 5; i++) {
+      await processarLogin(ruim.cliente, { email: "ana@x.com", senha: "errada" }, "6.6.6.6", limites);
+    }
+    const bom = criarSupabaseFalso();
+    const r = await processarLogin(bom.cliente, { email: "ana@x.com", senha: "certa" }, "2.2.2.2", limites);
+    expect(r).toEqual({ ok: true });
+  });
+
+  it("F-02: sem IP nao ha balde compartilhado; limita so por e-mail e nao bloqueia outros e-mails", async () => {
+    const limites = novosLimites();
+    const f = criarSupabaseFalso({ erroSignIn: { status: 400, code: "invalid_credentials" } });
+    for (let i = 0; i < 25; i++) {
+      await processarLogin(f.cliente, { email: `u${i}@x.com`, senha: "errada" }, null, limites);
+    }
+    expect(limites.porIp.bloqueado("i:null")).toBe(false);
+    const outro = await processarLogin(f.cliente, { email: "novo@x.com", senha: "errada" }, null, limites);
+    expect(outro).toMatchObject({ ok: false, erro: MSG.loginIncorreto });
+
+    for (let i = 0; i < 5; i++) {
+      await processarLogin(f.cliente, { email: "ana@x.com", senha: "errada" }, null, limites);
+    }
+    const bloqueada = await processarLogin(f.cliente, { email: "ana@x.com", senha: "x" }, null, limites);
+    expect(bloqueada).toMatchObject({ ok: false, erro: MSG.muitasTentativas });
   });
 
   it("bloqueia por IP mesmo trocando de e-mail", async () => {
@@ -99,7 +127,7 @@ describe("processarLogin", () => {
     for (let i = 0; i < 8; i++) {
       await processarLogin(f.cliente, { email: "ana@x.com", senha: "s" }, "1.1.1.1", limites);
     }
-    expect(limites.porEmail.bloqueado("e:ana@x.com")).toBe(false);
+    expect(limites.porEmail.bloqueado("e:ana@x.com|1.1.1.1")).toBe(false);
   });
 
   it("login bem-sucedido zera o contador do e-mail", async () => {
@@ -108,9 +136,9 @@ describe("processarLogin", () => {
     for (let i = 0; i < 4; i++) await processarLogin(ruim.cliente, { email: "ana@x.com", senha: "e" }, "1.1.1.1", limites);
     const bom = criarSupabaseFalso();
     await processarLogin(bom.cliente, { email: "ana@x.com", senha: "certa" }, "1.1.1.1", limites);
-    expect(limites.porEmail.bloqueado("e:ana@x.com")).toBe(false);
+    expect(limites.porEmail.bloqueado("e:ana@x.com|1.1.1.1")).toBe(false);
     await processarLogin(ruim.cliente, { email: "ana@x.com", senha: "e" }, "1.1.1.1", limites);
-    expect(limites.porEmail.bloqueado("e:ana@x.com")).toBe(false);
+    expect(limites.porEmail.bloqueado("e:ana@x.com|1.1.1.1")).toBe(false);
   });
 });
 
