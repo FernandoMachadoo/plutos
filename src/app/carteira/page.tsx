@@ -1,0 +1,74 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { DistribuicaoClasses, EstadoVazio, ResumoCartoes, TabelaPosicoes } from "@/components/carteira/painel";
+import { Pagina } from "@/components/layout/pagina";
+import { Mensagem } from "@/components/ui/aviso";
+import { classesBotao } from "@/components/ui/botao";
+import { lerOrdenacao, totalDoResumo } from "@/modules/carteira/painel";
+import { lerPainel } from "@/modules/carteira/servicos";
+import { exigirRota } from "@/server/sessao";
+import { criarClienteServidor } from "@/server/supabase";
+
+export const metadata: Metadata = { title: "Carteira" };
+
+type Busca = Promise<Record<string, string | string[] | undefined>>;
+
+/** Painel da carteira (H-08). Totais e distribuicao vem do servidor (resumo_carteira). */
+export default async function PaginaCarteira({ searchParams }: { searchParams: Busca }) {
+  await exigirRota("/");
+  const busca = await searchParams;
+  const { ordem, dir } = lerOrdenacao(busca.ordem, busca.dir);
+  const supabase = await criarClienteServidor();
+  const resultado = await lerPainel(supabase);
+
+  const acoes = (
+    <>
+      <Link href="/carteira/importar" className={classesBotao("secundario")}>
+        Importar planilha (CSV)
+      </Link>
+      <Link href="/carteira/novo" className={classesBotao("primario")}>
+        Adicionar ativo
+      </Link>
+    </>
+  );
+
+  return (
+    <Pagina titulo="Carteira" atual="carteira" acoes={acoes}>
+      {busca.salvo ? <Mensagem tipo="info">Lançamento salvo.</Mensagem> : null}
+      {busca.apagado ? <Mensagem tipo="info">Posição apagada.</Mensagem> : null}
+      {!resultado.ok ? (
+        <div className="flex flex-col gap-3">
+          <Mensagem tipo="erro">Não foi possível carregar a carteira. Tente de novo. Se o problema continuar, avise o titular.</Mensagem>
+          <div>
+            <Link href="/carteira" className={classesBotao("secundario")}>
+              Tentar de novo
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <Conteudo painel={resultado.painel} ordem={ordem} dir={dir} />
+      )}
+    </Pagina>
+  );
+}
+
+function Conteudo({
+  painel,
+  ordem,
+  dir,
+}: {
+  painel: Extract<Awaited<ReturnType<typeof lerPainel>>, { ok: true }>["painel"];
+  ordem: ReturnType<typeof lerOrdenacao>["ordem"];
+  dir: ReturnType<typeof lerOrdenacao>["dir"];
+}) {
+  const total = totalDoResumo(painel.resumo);
+  if (!total || (total.n_posicoes === 0 && painel.posicoes.every((p) => !p.encerrada))) return <EstadoVazio />;
+  const haEstimativa = painel.posicoes.some((p) => !p.encerrada && p.fonte_valor === "curva" && p.estimativa);
+  return (
+    <>
+      <ResumoCartoes total={total} haEstimativa={haEstimativa} />
+      <DistribuicaoClasses resumo={painel.resumo} />
+      <TabelaPosicoes posicoes={painel.posicoes} resumo={painel.resumo} ordem={ordem} dir={dir} />
+    </>
+  );
+}

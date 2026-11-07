@@ -44,7 +44,7 @@ export function ExcluirConta({ acao }: { acao: Acao }) {
         Excluir minha conta e meus dados
       </h2>
       <p>
-        Serão apagados a sua carteira e seus lançamentos, suas regras e sinais, seus lembretes, suas preferências e o
+        Serão apagados a sua carteira (ativos, lançamentos, preços e importações), suas regras e sinais, seus lembretes, suas preferências e o
         seu acesso. Depois da exclusão não será possível recuperar os dados.
       </p>
       <form action={formAction} noValidate className="flex flex-col gap-4">

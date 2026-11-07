@@ -17,6 +17,8 @@ const cabecalhosSeguranca = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Importacao de CSV: o arquivo (ate 1 MB) viaja em uma Server Action; o padrao do Next e 1 MB no total.
+  experimental: { serverActions: { bodySizeLimit: "1.5mb" } },
   async headers() {
     return [{ source: "/(.*)", headers: cabecalhosSeguranca }];
   },
