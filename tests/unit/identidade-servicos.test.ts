@@ -25,10 +25,10 @@ describe("lerSituacaoAcesso", () => {
   });
 
   it("usa a RPC meu_estado (nao o JWT) para decidir", async () => {
-    const f = criarSupabaseFalso({ rpc: { meu_estado: { data: [{ ativo: false, consentiu: true }] } } });
+    const f = criarSupabaseFalso({ rpc: { meu_estado: { data: [{ ativo: false, consentiu: true, termo_vigente: "1" }] } } });
     expect(await lerSituacaoAcesso(f.cliente)).toEqual({
       tipo: "membro",
-      estado: { ativo: false, consentiu: true },
+      estado: { ativo: false, consentiu: true, termo_vigente: "1" },
     });
     expect(f.rpc).toHaveBeenCalledWith("meu_estado");
   });
@@ -236,11 +236,21 @@ describe("processarExclusaoConta", () => {
 
   it("unico titular: mostra mensagem clara e NAO encerra a sessao", async () => {
     const f = criarSupabaseFalso({
-      rpc: { excluir_minha_conta: { error: { message: "o unico titular nao pode excluir a conta" } } },
+      rpc: { excluir_minha_conta: { error: { message: "o unico titular nao pode excluir a conta", code: "55000" } } },
     });
     const r = await processarExclusaoConta(f.cliente, entrada, "1.1.1.1", novosLimites());
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.erro).toMatch(/único titular/);
+    expect(f.auth.signOut).not.toHaveBeenCalled();
+  });
+
+  it("RA001 (reautenticacao necessaria): pede a senha de novo e NAO encerra a sessao", async () => {
+    const f = criarSupabaseFalso({
+      rpc: { excluir_minha_conta: { error: { message: "reautenticacao necessaria", code: "RA001" } } },
+    });
+    const r = await processarExclusaoConta(f.cliente, entrada, "1.1.1.1", novosLimites());
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.erro).toMatch(/confirme a sua senha/);
     expect(f.auth.signOut).not.toHaveBeenCalled();
   });
 

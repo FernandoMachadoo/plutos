@@ -1,9 +1,15 @@
 import { z } from "zod";
+import { VERSAO_TERMO } from "./termo";
 
-/** Resposta de public.meu_estado(): so dois booleanos do proprio chamador. */
+/**
+ * Resposta de public.meu_estado(): dois booleanos do proprio chamador e a versao
+ * vigente do termo. `consentiu` vale para a versao vigente NO BANCO; se ela diferir
+ * da versao embutida neste app (VERSAO_TERMO), o consentimento e tratado como pendente.
+ */
 export const estadoMembroSchema = z.object({
   ativo: z.boolean(),
   consentiu: z.boolean(),
+  termo_vigente: z.string(),
 });
 
 export type EstadoMembro = z.infer<typeof estadoMembroSchema>;
@@ -36,7 +42,8 @@ export function decidirRota(situacao: SituacaoAcesso): RotaDestino {
       return "/acesso-suspenso";
     case "membro":
       if (!situacao.estado.ativo) return "/acesso-suspenso";
-      if (!situacao.estado.consentiu) return "/consentimento";
+      // Falha fechada: sem aceite da versao vigente, ou versao do banco diferente da do app.
+      if (!situacao.estado.consentiu || situacao.estado.termo_vigente !== VERSAO_TERMO) return "/consentimento";
       return "/";
   }
 }

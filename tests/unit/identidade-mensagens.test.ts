@@ -37,13 +37,26 @@ describe("mensagemFalhaDefinirSenha", () => {
 });
 
 describe("mensagemExclusaoConta", () => {
-  it("explica o caso do unico titular", () => {
-    const texto = mensagemExclusaoConta({ message: "Nao e possivel excluir: unico titular do grupo" });
-    expect(texto).toMatch(/único titular/);
+  it("explica o caso do unico titular pelo codigo 55000", () => {
+    expect(mensagemExclusaoConta({ message: "x", code: "55000" })).toMatch(/único titular/);
   });
 
-  it("reconhece o codigo 55000 da RPC mesmo sem a palavra titular", () => {
-    expect(mensagemExclusaoConta({ message: "x", code: "55000" })).toMatch(/único titular/);
+  it("nao classifica por texto: a palavra titular sem codigo cai na mensagem generica (B-04)", () => {
+    const texto = mensagemExclusaoConta({ message: "Nao e possivel excluir: unico titular do grupo" });
+    expect(texto).not.toMatch(/único titular/);
+    expect(texto).toMatch(/Nada foi apagado/);
+  });
+
+  it("RA001 pede para confirmar a senha novamente e repetir a exclusao", () => {
+    const texto = mensagemExclusaoConta({ message: "reautenticacao necessaria", code: "RA001" });
+    expect(texto).toMatch(/confirme a sua senha/);
+    expect(texto).toMatch(/repita a exclusão/);
+    expect(texto).not.toMatch(/RA001|reautenticacao/);
+  });
+
+  it("erro nulo ou sem codigo usa a mensagem generica", () => {
+    expect(mensagemExclusaoConta(null)).toMatch(/Nada foi apagado/);
+    expect(mensagemExclusaoConta({})).toMatch(/Nada foi apagado/);
   });
 
   it("nao vaza o texto tecnico do erro", () => {

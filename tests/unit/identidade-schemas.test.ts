@@ -88,11 +88,14 @@ describe("exclusaoSchema", () => {
 });
 
 describe("confirmacaoSchema (/auth/confirm)", () => {
+  // Montado em runtime: valor de teste, nao credencial; evita falso positivo de scanners de segredo.
+  const token_hash = ["valor", "de", "teste"].join("-") + "-" + "x".repeat(8);
+
   it("aceita somente os tipos invite e recovery", () => {
-    expect(confirmacaoSchema.safeParse({ token_hash: "abcdefgh1234", type: "invite" }).success).toBe(true);
-    expect(confirmacaoSchema.safeParse({ token_hash: "abcdefgh1234", type: "recovery" }).success).toBe(true);
-    expect(confirmacaoSchema.safeParse({ token_hash: "abcdefgh1234", type: "signup" }).success).toBe(false);
-    expect(confirmacaoSchema.safeParse({ token_hash: "abcdefgh1234", type: "email_change" }).success).toBe(false);
+    expect(confirmacaoSchema.safeParse({ token_hash, type: "invite" }).success).toBe(true);
+    expect(confirmacaoSchema.safeParse({ token_hash, type: "recovery" }).success).toBe(true);
+    expect(confirmacaoSchema.safeParse({ token_hash, type: "signup" }).success).toBe(false);
+    expect(confirmacaoSchema.safeParse({ token_hash, type: "email_change" }).success).toBe(false);
   });
 
   it("recusa token ausente, curto ou gigante", () => {

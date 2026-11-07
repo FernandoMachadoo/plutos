@@ -37,9 +37,12 @@ export const MSG = {
 
 /** Mensagem de exclusao de conta a partir do erro da RPC (sem vazar detalhe tecnico). */
 export function mensagemExclusaoConta(erro: { message?: string; code?: string } | null): string {
-  const texto = (erro?.message ?? "").toLowerCase();
-  if (texto.includes("titular") || erro?.code === "55000") {
+  // Decide SOMENTE pelo codigo SQLSTATE; o texto da mensagem nunca classifica o erro.
+  if (erro?.code === "55000") {
     return "Você é o único titular ativo do grupo, então a conta não pode ser excluída agora. Transfira o papel de titular a outra pessoa (pelo painel do Supabase) e tente de novo.";
+  }
+  if (erro?.code === "RA001") {
+    return "Por segurança, confirme a sua senha mais uma vez e repita a exclusão. Digite a senha de novo e envie o formulário.";
   }
   return "Não foi possível excluir a sua conta agora. Nada foi apagado. Tente de novo. Se continuar, avise o titular.";
 }
