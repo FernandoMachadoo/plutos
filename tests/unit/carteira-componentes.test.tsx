@@ -77,7 +77,7 @@ describe("Painel: selos de procedencia", () => {
   });
 
   it("tabela: legenda, cabecalhos, ordenacao acessivel, estimativa visivel e subtotal do servidor", () => {
-    const cdb = posicao({ instrumento_id: "4a1b2c3d-6e5f-4a7b-9c8d-0e1f2a3b4c5d", classe: "cdb", codigo: "CDB Banco X", quantidade: null, preco_medio: null, fonte_valor: "curva", estimativa: true, desatualizada: true, valor_atual: 10027.53, custo: 10000, resultado: 27.53, resultado_pct: 0.2753 });
+    const cdb = posicao({ instrumento_id: "4a1b2c3d-6e5f-4a7b-9c8d-0e1f2a3b4c5d", classe: "cdb", codigo: "CDB Banco X", quantidade: null, preco_medio: null, fonte_valor: "curva", estimativa: true, desatualizada: false, valor_atual: 10027.53, custo: 10000, resultado: 27.53, resultado_pct: 0.2753 });
     render(
       <TabelaPosicoes
         posicoes={[posicao(), cdb]}

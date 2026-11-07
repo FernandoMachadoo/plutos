@@ -157,12 +157,13 @@ select results_eq($$select valor_atual, fonte_valor, desatualizada from public.p
 select results_eq($$select valor_atual, fonte_valor, desatualizada from public.posicoes_carteira('2026-03-25') where codigo = 'KNRI11'$$,
                   $$values (null::numeric, 'sem_preco', true)$$, 'painel: posicao sem preco: valor nulo, fonte sem_preco, desatualizada');
 select results_eq($$select fonte_valor, estimativa, desatualizada from public.posicoes_carteira('2026-03-25') where codigo = 'CDB-BANCO-110'$$,
-                  $$values ('curva', true, true)$$, 'painel: CDB sem serie de CDI publicada fica marcado como estimativa');
+                  $$values ('curva', true, false)$$, 'painel: CDB sem serie de CDI publicada fica marcado como estimativa, mas NAO como desatualizado');
 -- totais: soma exata das linhas
 select is((select valor_atual from public.resumo_carteira('2026-03-25') where total),
           (select sum(valor_atual) from public.posicoes_carteira('2026-03-25')), 'resumo: total = soma exata das linhas');
 select is((select n_sem_valor from public.resumo_carteira('2026-03-25') where total), 3, 'resumo: 3 posicoes sem valor (KNRI11, VALE3 e ITUB4 sem preco)');
-select cmp_ok((select n_desatualizadas from public.resumo_carteira('2026-03-25') where total), '>=', 2, 'resumo: conta as desatualizadas (inclui fundo antigo e KNRI11)');
+select is((select n_desatualizadas from public.resumo_carteira('2026-03-25') where total), 4,
+          'resumo: 4 desatualizadas (fundo antigo e KNRI11, VALE3 e ITUB4 sem preco); as estimativas de renda fixa nao entram');
 
 reset role;
 select * from finish();

@@ -36,8 +36,8 @@ test.describe("previa local com o usuario demo", () => {
     await expect(resumo).toContainText(reais("43.930,39"));
     await expect(resumo).toContainText(reais("6.267,36"));
     await expect(resumo.locator("dt", { hasText: "Posições" }).locator("xpath=following-sibling::dd")).toHaveText("8");
-    // O resumo conta tambem as estimativas de renda fixa como "desatualizadas" (ver relatorio T-0005): so confere que o aviso existe.
-    await expect(resumo).toContainText(/Inclui \d+ posições? desatualizadas?\./);
+    // So o ITUB4 (preco manual de 30 dias atras) e desatualizado; as estimativas de renda fixa nao entram na contagem.
+    await expect(resumo).toContainText("Inclui 1 posição desatualizada.");
     await expect(resumo).toContainText("Inclui estimativas de renda fixa na curva");
 
     // Distribuicao por classe
