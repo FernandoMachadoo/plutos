@@ -186,6 +186,49 @@ describe("check:secrets - R-02: string de conexao do banco", () => {
   });
 });
 
+describe("check:secrets - F-05: placeholders reais e diretorios ignorados", () => {
+  it("falha com senha literal URL-encoded (comeca com %)", () => {
+    for (const senha of ["%23abc", "%40Segredo1", "%s3nha"]) {
+      const url = dbUrl(senha, "host.exemplo");
+      expect(scanText(`url: ${url}`, { names: false }), senha).toContain(
+        "string de conexao do banco com senha embutida",
+      );
+      const root = tempProject({ "docs/ops.md": `url: ${url}\n` });
+      const r = runCli(root);
+      expect(r.status, senha).toBe(1);
+      expect(r.stderr).not.toContain(senha);
+    }
+  });
+
+  it("falha com senha que apenas comeca como placeholder ({abc, <abc, $1x, $)", () => {
+    for (const senha of ["{abc123", "<abc123", "$1x2y", "$"]) {
+      expect(scanText(dbUrl(senha, "host.exemplo"), { names: false }), senha).not.toEqual([]);
+    }
+  });
+
+  it("regressao: placeholders legitimos continuam passando", () => {
+    const refs = ["$SENHA", "${SENHA}", "${SENHA:-x}", "<senha>", "${{ secrets.DB_PASS }}"];
+    for (const ref of refs) {
+      expect(scanText(dbUrl(ref, "host.exemplo"), { names: false }), ref).toEqual([]);
+    }
+  });
+
+  it("falha com segredo em coverage/ e out/ aninhados (nao na raiz)", () => {
+    for (const nome of ["jobs/out/config.ts", "src/coverage/x.ts", "supabase/out/seed.sql", "docs/node_modules/a.md"]) {
+      const root = tempProject({ [nome]: `k = "${SB_SECRET}"` });
+      expect(runCli(root).status, nome).toBe(1);
+    }
+  });
+
+  it("regressao: coverage/ e out/ na raiz continuam ignorados", () => {
+    const root = tempProject({
+      "coverage/lcov.info": `k = "${SB_SECRET}"`,
+      "out/index.js": `k = "${SB_SECRET}"`,
+    });
+    expect(scanProject(root)).toEqual([]);
+  });
+});
+
 describe("check:secrets - R-02: valores em jobs/, .github/ e docs; nomes permitidos fora do app", () => {
   it("falha com valor real de chave em jobs/, .github/ e docs/", () => {
     for (const nome of ["jobs/lib/client.ts", ".github/workflows/x.yml", "docs/guia.md", "tests/x.ts", "scripts/y.mjs"]) {

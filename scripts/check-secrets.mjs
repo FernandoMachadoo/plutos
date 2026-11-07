@@ -17,7 +17,9 @@ import { basename, extname, join, resolve, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const MAX_BYTES = 2 * 1024 * 1024;
-const SKIP_DIRS = new Set(["node_modules", ".git", ".next", "coverage", "out"]);
+// Diretorios de build/dependencias ignorados SOMENTE na raiz do projeto: uma pasta
+// aninhada com o mesmo nome (ex.: jobs/out, src/coverage) pode conter codigo ou config.
+const SKIP_ROOT_DIRS = new Set(["node_modules", ".git", ".next", "coverage", "out"]);
 const SKIP_PATHS = new Set(["supabase/.temp", "supabase/.branches"]);
 const BINARY_EXT = new Set([
   ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".bmp", ".ico",
@@ -32,8 +34,8 @@ const VALUE_PATTERNS = [
   { name: "sb_secret_ (chave secreta no formato novo)", re: /sb_secret_[A-Za-z0-9_-]{16,}/ },
 ];
 const JWT_RE = /eyJ[A-Za-z0-9_-]{8,}\.(eyJ[A-Za-z0-9_-]{8,})\.[A-Za-z0-9_-]*/g;
-// postgres(ql)://usuario:senha@host (senha literal; referencias como $VAR, ${VAR}, <x>
-// e %s sao aceitas; host local de desenvolvimento nao e segredo).
+// postgres(ql)://usuario:senha@host (senha literal; referencias inteiras como $VAR,
+// ${VAR}, ${{ secrets.X }} e <x> sao aceitas; host local de desenvolvimento nao e segredo).
 const DB_URL_RE = /postgres(?:ql)?:\/\/([^\s:@/'"`]+):([^\s@/'"`]+)@([^\s/'"`:?#]+)/gi;
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "host.docker.internal"]);
 // NOME=valor de variavel sensivel; "=" sempre, ":" so em yml/yaml/json.
@@ -63,8 +65,16 @@ function jwtIsServiceRole(payloadB64) {
   }
 }
 
+// Placeholder real = referencia inteira: $VAR, ${VAR}, ${{ secrets.X }} ou <x>.
+// Um prefixo isolado ($, <, {, %) NAO basta: senha literal URL-encoded comeca com "%".
+const PLACEHOLDER_RES = [
+  /^\$[A-Za-z_][A-Za-z0-9_]*$/,
+  /^\$\{[A-Za-z_][A-Za-z0-9_]*(?::?[-=+?][^}]*)?\}$/,
+  /^\$\{\{[^{}]*\}\}$/,
+  /^<[^<>\s]+>$/,
+];
 function isPlaceholder(secret) {
-  return /^[$<{%]/.test(secret);
+  return PLACEHOLDER_RES.some((re) => re.test(secret));
 }
 
 /**
@@ -93,7 +103,7 @@ function* walk(dir, root) {
     const full = join(dir, entry.name);
     const rel = relative(root, full).split(sep).join("/");
     if (entry.isDirectory()) {
-      if (SKIP_DIRS.has(entry.name) || SKIP_PATHS.has(rel)) continue;
+      if (SKIP_ROOT_DIRS.has(rel) || SKIP_PATHS.has(rel)) continue;
       yield* walk(full, root);
     } else if (entry.isFile()) {
       yield full;

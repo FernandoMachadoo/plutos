@@ -50,6 +50,9 @@ npx supabase stop
 ## Regras de seguranca
 
 - A chave secreta do Supabase (`service_role` / `sb_secret_*`) nunca vai para o codigo do app nem para a Vercel; `npm run check:secrets` aplica a regra. Valores de chave secreta e strings de conexao do banco (usuario:senha@host) sao proibidos em qualquer arquivo versionado (inclusive `jobs/`, `.github/`, docs e `.env*`); apenas o NOME da variavel, sem valor, e permitido fora do app web. Nao detecta evasao (concatenacao, base64) nem varre o bundle `.next`.
+- O app confia em `x-forwarded-host`/`Host` da requisicao para montar redirects (`src/lib/destino.ts`).
+- Fora da Vercel, o proxy reverso deve SOBRESCREVER `x-forwarded-host` (nunca repassar o valor do cliente).
+- Em dev, use `127.0.0.1` ou `localhost` de forma consistente (cookies de sessao sao por host).
 - `membro.papel` so muda por SQL executado pelo titular (painel do Supabase ou migracao), nunca pelo app.
 - Toda tabela em `public` tem RLS; `anon` nao tem acesso (testado em pgTAP).
 - Convites e suspensao/remocao de membros sao feitos pelo titular no painel do Supabase.
