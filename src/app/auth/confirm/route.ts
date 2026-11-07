@@ -1,11 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { urlDestino, type RotaDestino } from "@/lib/destino";
 import { confirmacaoSchema } from "@/modules/identidade/schemas";
 import { criarClienteServidor } from "@/server/supabase";
 
 /**
  * Destino do link do e-mail de convite (e de redefinicao). Troca o token_hash
- * por uma sessao (cookie httpOnly) e manda para a tela de criar senha.
- * Os destinos sao fixos: nao existe parametro "next" (evita redirecionamento aberto).
+ * por uma sessao (cookie gravado com httpOnly; ver src/server/supabase.ts) e manda
+ * para a tela de criar senha.
+ *
+ * Redirecionamento aberto: o caminho vem de uma lista fixa (nao existe parametro
+ * "next") e o host vem dos cabecalhos da requisicao, nunca da URL (ver lib/destino).
+ * O host da requisicao e preservado porque o cookie de sessao e por host.
  *
  * Requer o modelo de e-mail do Supabase apontando para este caminho:
  *   {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite
@@ -17,7 +22,8 @@ export async function GET(request: NextRequest) {
     type: url.searchParams.get("type"),
   });
 
-  const para = (caminho: string) => NextResponse.redirect(new URL(caminho, url.origin));
+  const para = (rota: RotaDestino) =>
+    NextResponse.redirect(urlDestino(rota, request.headers, url.origin));
 
   if (!analise.success) return para("/entrar?aviso=convite-invalido");
 
