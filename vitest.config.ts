@@ -11,6 +11,7 @@ export default defineConfig({
   },
   test: {
     include: ["tests/**/*.test.{ts,tsx}"],
+    exclude: ["tests/e2e/**", "node_modules/**"],
     // Testes de componente pedem jsdom com o comentario "@vitest-environment jsdom".
     environment: "node",
   },
