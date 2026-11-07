@@ -169,13 +169,13 @@ test.describe("carteira: exclusao", () => {
 
     await abrirDetalhe(page, "PETR4");
     const linha = page.getByRole("row").filter({ hasText: "03/01/2025" });
-    await linha.getByRole("button", { name: /Apagar lançamento de compra de 03\/01\/2025/ }).click();
+    await linha.getByRole("button", { name: /^Apagar: lançamento de compra de 03\/01\/2025$/ }).click();
     await linha.getByRole("button", { name: "Apagar", exact: true }).click();
     // A pagina e revalidada e a linha some (a mensagem do botao some junto com ela).
     await expect(page.getByRole("row").filter({ hasText: "03/01/2025" })).toHaveCount(0);
     expect(contar("operacao", membro)).toBe(1);
 
-    await page.getByRole("button", { name: "Excluir PETR4 da carteira" }).click();
+    await page.getByRole("button", { name: "Excluir ativo da carteira: PETR4" }).click();
     await page.getByRole("button", { name: "Excluir", exact: true }).click();
     await expect(page).toHaveURL(/\/carteira\?apagado=1$/);
     await expect(page.getByText("Posição apagada.")).toBeVisible();
@@ -201,7 +201,7 @@ test.describe("carteira: exclusao", () => {
     await page.getByText(/Posições encerradas/).click();
     await page.getByRole("link", { name: "Ver detalhes de VALE3" }).click();
     const linha = page.getByRole("row").filter({ hasText: "02/01/2025" });
-    await linha.getByRole("button", { name: /Apagar lançamento de compra/ }).click();
+    await linha.getByRole("button", { name: /^Apagar: lançamento de compra/ }).click();
     await linha.getByRole("button", { name: "Apagar", exact: true }).click();
     await expect(page.getByText("Este lançamento sustenta vendas posteriores.")).toBeVisible();
     expect(contar("operacao", membro)).toBe(2);
@@ -233,7 +233,7 @@ test.describe("carteira: importacao de CSV", () => {
     expect(contar("importacao", membro)).toBe(1);
 
     // Desfazer a importacao.
-    await page.getByRole("button", { name: "Desfazer esta importação" }).click();
+    await page.getByRole("button", { name: "Desfazer importação" }).click();
     await page.getByRole("button", { name: "Desfazer", exact: true }).click();
     await expect(page.getByText("Importação desfeita: 2 lançamentos removidos.")).toBeVisible();
     expect(contar("operacao", membro)).toBe(0);
@@ -307,7 +307,8 @@ test.describe("carteira: isolamento entre membros", () => {
       await expect(outra.getByText("PETR4")).toHaveCount(0);
 
       // Acesso direto ao detalhe de outro membro: 404, sem vazar dados.
-      await outra.goto(`/carteira/${instrumentoId}`);
+      const resposta = await outra.goto(`/carteira/${instrumentoId}`);
+      expect(resposta?.status(), "status HTTP do detalhe de outro membro (D-05)").toBe(404);
       await expect(outra.getByRole("heading", { level: 1, name: "Página não encontrada" })).toBeVisible();
       await expect(outra.getByText("PETR4")).toHaveCount(0);
 
@@ -315,7 +316,8 @@ test.describe("carteira: isolamento entre membros", () => {
       sql(`update public.membro set papel = 'titular' where id = '${outro.id}'`);
       await outra.goto("/carteira");
       await expect(outra.getByRole("heading", { name: "Sua carteira está vazia" })).toBeVisible();
-      await outra.goto(`/carteira/${instrumentoId}`);
+      const respostaTitular = await outra.goto(`/carteira/${instrumentoId}`);
+      expect(respostaTitular?.status(), "status HTTP do detalhe de outro membro, como titular (D-05)").toBe(404);
       await expect(outra.getByRole("heading", { level: 1, name: "Página não encontrada" })).toBeVisible();
       await expect(outra.getByText("PETR4")).toHaveCount(0);
 
@@ -411,6 +413,150 @@ test.describe("carteira: exclusao de conta", () => {
     // E entrar de novo falha.
     await entrarComSenha(page, membro.email, membro.senha);
     await expect(page.getByRole("alert").filter({ hasText: "E-mail ou senha incorretos." })).toBeVisible();
+  });
+});
+
+/** Insere `quantidade` compras (1 un. a R$ 1,00) no instrumento, direto no banco local (so teste). */
+function inserirCompras(membro: Membro, instrumentoId: string, quantidade: number): void {
+  sql(
+    `insert into public.operacao (membro_id, instrumento_id, tipo, data_operacao, quantidade, preco_unitario)
+     select '${membro.id}', '${instrumentoId}', 'compra', date '2020-01-01' + (g % 1000), 1, 1
+       from generate_series(1, ${quantidade}) g`,
+  );
+}
+
+const idDoInstrumento = (membro: Membro, codigo: string) =>
+  sql(`select id from public.instrumento where membro_id = '${membro.id}' and codigo = '${codigo}'`);
+
+test.describe("carteira: detalhe inexistente (D-05)", () => {
+  test("ativo inexistente e identificador invalido respondem HTTP 404 com a pagina de nao encontrado", async ({ page }) => {
+    await novoMembro(page, "cart-404");
+    for (const caminho of ["/carteira/00000000-0000-4000-8000-000000000000", "/carteira/isto-nao-e-um-uuid"]) {
+      const resposta = await page.goto(caminho);
+      expect(resposta?.status(), `status HTTP de ${caminho}`).toBe(404);
+      await expect(page.getByRole("heading", { level: 1, name: "Página não encontrada" })).toBeVisible();
+    }
+  });
+});
+
+test.describe("carteira: limites", () => {
+  test("lista de lancamentos cortada em 1000 avisa o total e a posicao continua correta", async ({ page }) => {
+    const membro = await novoMembro(page, "cart-corte");
+    await lancar(page, { classe: "acao", codigo: "PETR4", data: "02/01/2025", quantidade: "1", preco: "1,00" });
+    inserirCompras(membro, idDoInstrumento(membro, "PETR4"), 1200);
+    expect(contar("operacao", membro)).toBe(1201);
+
+    await abrirDetalhe(page, "PETR4");
+    await expect(page.getByText("Mostrando os 1000 lançamentos mais antigos de 1201.")).toBeVisible();
+    await expect(page.getByRole("table", { name: /^Lançamentos de PETR4/ }).locator("tbody tr")).toHaveCount(1000);
+    // A posicao considera todos os lancamentos, nao so os exibidos.
+    await page.goto("/carteira");
+    await expect(page.getByRole("region", { name: "Resumo da carteira" })).toContainText(reais("1.201,00"));
+  });
+
+  test("RB005: com 4999 lancamentos, o 5000o passa, o 5001o e recusado e um lote que estoura e bloqueado na previa", async ({ page }) => {
+    const membro = await novoMembro(page, "cart-teto");
+    await lancar(page, { classe: "acao", codigo: "PETR4", data: "02/01/2025", quantidade: "1", preco: "1,00" });
+    inserirCompras(membro, idDoInstrumento(membro, "PETR4"), 4998);
+    expect(contar("operacao", membro)).toBe(4999);
+
+    // Erro geral do lote: 2 linhas novas passariam de 5000; a previa bloqueia e nada e gravado.
+    await page.goto("/carteira/importar");
+    await lerCsv(page, arquivoCsv("carteira.csv", CSV_VALIDO));
+    await expect(page.getByRole("heading", { name: "2. Revisar" })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "Com este arquivo você passaria do limite de lançamentos da sua carteira." })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Salvar \d+ lançamentos?$/ })).toBeDisabled();
+    expect(contar("operacao", membro)).toBe(4999);
+
+    // Pela UI: o 5000o lancamento ainda cabe.
+    await lancar(page, { classe: "acao", codigo: "PETR4", data: "03/01/2025", quantidade: "1", preco: "1,00" });
+    expect(contar("operacao", membro)).toBe(5000);
+
+    // O 5001o e recusado com a mensagem de limite e nada e gravado.
+    await preencherLancamento(page, { classe: "acao", codigo: "PETR4", data: "04/01/2025", quantidade: "1", preco: "1,00" });
+    await expect(page.getByRole("alert").filter({ hasText: "Você chegou ao limite de 5.000 lançamentos." })).toBeVisible();
+    await expect(page).toHaveURL(/\/carteira\/novo$/);
+    expect(contar("operacao", membro)).toBe(5000);
+  });
+});
+
+test.describe("carteira: outros tipos de renda fixa", () => {
+  test("LCI e LCA com valor total aparecem no painel com o detalhe de renda fixa", async ({ page }) => {
+    const membro = await novoMembro(page, "cart-lci");
+    await lancar(page, {
+      classe: "lci", codigo: "LCI Banco Y 2027", data: "02/01/2025", valor: "8000,00",
+      indexador: "pre", taxa: "11,5", vencimento: "10/09/2027",
+    });
+    await lancar(page, {
+      classe: "lca", codigo: "LCA Banco Z 2027", data: "02/01/2025", valor: "6000,00",
+      indexador: "cdi", percentual: "95", vencimento: "20/12/2027",
+    });
+    expect(sql(`select string_agg(classe, ',' order by classe) from public.instrumento where membro_id = '${membro.id}'`)).toBe("lca,lci");
+    expect(sql(`select string_agg(tipo, ',') from public.operacao where membro_id = '${membro.id}'`)).toBe("aplicacao,aplicacao");
+
+    await page.goto("/carteira");
+    await expect(page.getByRole("link", { name: "Ver detalhes de LCI Banco Y 2027" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Ver detalhes de LCA Banco Z 2027" }).first()).toBeVisible();
+    await page.getByRole("link", { name: "Ver detalhes de LCA Banco Z 2027" }).first().click();
+    await expect(page.getByRole("heading", { name: "Valor na curva" })).toBeVisible();
+    await expect(page.getByText("95%")).toBeVisible();
+  });
+
+  test("Tesouro por quantidade e preco unitario grava compra com quantidade e preco", async ({ page }) => {
+    const membro = await novoMembro(page, "cart-tesouro-qtd");
+    await lancar(page, {
+      classe: "tesouro", codigo: "Tesouro IPCA+ 2035", data: "02/01/2025", quantidade: "2", preco: "1500,00",
+      indexador: "ipca", taxa: "6", vencimento: "15/05/2035",
+    });
+    expect(
+      sql(`select tipo || ':' || trim_scale(quantidade) || ':' || trim_scale(preco_unitario) || ':' || coalesce(valor::text, 'sem-valor') from public.operacao where membro_id = '${membro.id}'`),
+    ).toBe("compra:2:1500:sem-valor");
+    await page.goto("/carteira");
+    await expect(page.getByRole("link", { name: "Ver detalhes de Tesouro IPCA+ 2035" }).first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Resumo da carteira" })).toContainText(reais("3.000,00"));
+  });
+});
+
+test.describe("carteira: mapeamento manual de colunas do CSV", () => {
+  const CSV_OUTRO_LAYOUT = [
+    "dia;operacao;categoria;papel;qtd;cotacao",
+    "2025-03-10;compra;acao;VALE3;10;60,00",
+    "2025-03-11;compra;acao;ITUB4;5;30,00",
+    "",
+  ].join("\r\n");
+
+  test("cabecalhos fora do modelo pedem o mapeamento, gravam o layout e o reaproveitam na proxima importacao", async ({ page }) => {
+    const membro = await novoMembro(page, "cart-mapa");
+    await page.goto("/carteira/importar");
+    await lerCsv(page, arquivoCsv("outro-layout.csv", CSV_OUTRO_LAYOUT));
+    await expect(page.getByRole("heading", { name: "Mapear colunas" })).toBeVisible();
+
+    // Continuar sem mapear os obrigatorios avisa e nao avanca.
+    await page.getByRole("button", { name: "Continuar para a prévia" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Indique a coluna de:" })).toBeVisible();
+
+    await page.getByLabel("data (obrigatório)").selectOption("dia");
+    await page.getByLabel("tipo (obrigatório)").selectOption("operacao");
+    await page.getByLabel("classe (obrigatório)").selectOption("categoria");
+    await page.getByLabel("codigo (obrigatório)").selectOption("papel");
+    await page.getByLabel("quantidade", { exact: true }).selectOption("qtd");
+    await page.getByLabel("preco_unitario", { exact: true }).selectOption("cotacao");
+    await page.getByRole("button", { name: "Continuar para a prévia" }).click();
+
+    await expect(page.getByRole("heading", { name: "2. Revisar" })).toBeVisible();
+    await expect(page.getByText("2 linhas lidas: 2 prontas, 0 com erro e 0 ignoradas.")).toBeVisible();
+    expect(contar("mapeamento_csv", membro)).toBe(1);
+    await page.getByRole("button", { name: "Salvar 2 lançamentos" }).click();
+    await expect(page.getByRole("heading", { name: "3. Resultado" })).toBeVisible();
+    expect(contar("operacao", membro)).toBe(2);
+    expect(sql(`select string_agg(codigo, ',' order by codigo) from public.instrumento where membro_id = '${membro.id}'`)).toBe("ITUB4,VALE3");
+
+    // Mesmo layout, outro conteudo: o mapeamento gravado dispensa a etapa de mapear.
+    await page.goto("/carteira/importar");
+    await lerCsv(page, arquivoCsv("outro-layout-2.csv", CSV_OUTRO_LAYOUT.replace("VALE3;10", "WEGE3;7")));
+    await expect(page.getByRole("heading", { name: "2. Revisar" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Mapear colunas" })).toHaveCount(0);
+    await expect(page.getByText("Se você confirmar: 1 novas, 1 já existentes. Nada foi salvo ainda.")).toBeVisible();
   });
 });
 
