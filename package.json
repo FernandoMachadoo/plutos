@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "PLUTOS - apoio a decisao de investimento para um grupo fechado (fundacao M0)",
+  "description": "PLUTOS - apoio a decisao de investimento para um grupo fechado (M1: carteira, previa local)",
   "engines": {
     "node": ">=26.13.0"
   },

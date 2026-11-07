@@ -1,7 +1,7 @@
 # PLUTOS
 
 Apoio a decisao de investimento para um grupo fechado. **Nao e recomendacao de investimento.**
-Esta e a fundacao (M0): projeto web, Supabase local e a primeira migracao de seguranca. Ainda nao ha telas de produto.
+O M0 (fundacao: projeto web, Supabase local e migracoes de seguranca) esta concluido. O M1 (carteira, renda fixa e fundos) existe em **previa local**: cadastro manual, importacao de CSV e painel, com dados ficticios (veja "Previa local" abaixo).
 
 A documentacao de produto e arquitetura fica no ATLAS (`PROJECTS/PLUTOS/docs/`).
 
@@ -44,10 +44,11 @@ Roteiro para ver o PLUTOS funcionando no seu computador, com dados de exemplo. T
 | Tela | Endereco | O que mostra |
 |---|---|---|
 | Carteira (painel) | `/carteira` | Totais por tipo de ativo e a lista de posicoes: 3 acoes (PETR4, VALE3, ITUB4), 2 CDBs, 1 LCI, 1 Tesouro e 1 fundo, com custo, valor atual e resultado. Procure os avisos de "estimativa" na renda fixa e de preco desatualizado no ITUB4 (proposital). |
-| Detalhe do ativo | clique em "Ver detalhes" de um ativo | Os lancamentos do ativo e, nos ativos de preco manual, o campo para informar um preco novo. PETR4 tem compras e uma venda. |
+| Detalhe do ativo | clique no codigo de um ativo (por exemplo, PETR4) na lista de posicoes | Os lancamentos do ativo e, nos ativos de preco manual, o campo para informar um preco novo. PETR4 tem compras e uma venda. |
 | Adicionar ativo | `/carteira/novo` | Formulario para lancar compras, vendas e aplicacoes. Experimente informar uma venda maior que a quantidade em carteira: o app recusa. |
 | Importar | `/carteira/importar` | Importacao de planilha CSV, com previa antes de gravar. |
-| Fontes e avisos | `/fontes-e-avisos` | De onde vem cada informacao e os avisos legais. |
+| Fontes e avisos | `/fontes-e-avisos` | De onde vem cada informacao e os avisos legais. Nao esta no menu: abra pelo endereco ou pelo link "Aviso completo" no rodape. |
+| Sair | `/` (Inicio) | O botao "Sair" so aparece na pagina inicial, nao nas telas da carteira. |
 
 ### Como parar
 
