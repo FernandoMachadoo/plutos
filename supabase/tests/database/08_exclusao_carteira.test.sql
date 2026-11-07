@@ -3,6 +3,8 @@
 -- enumera as tabelas pelo catalogo e FALHA se surgir tabela nova com membro_id sem rotina de exclusao.
 begin;
 select plan(12);
+-- Hermetico: ignora series carregadas no banco local (scripts/carregar-series-bcb.mjs); o rollback final as restaura.
+delete from public.serie_indice;
 
 create function pg_temp.claims(p_sub uuid) returns text language sql as $$
   select json_build_object('sub', p_sub, 'role', 'authenticated',

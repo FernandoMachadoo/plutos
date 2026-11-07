@@ -4,6 +4,8 @@
 -- TASKS/T-0005-plutos-m1-carteira/outputs/backend-engineer-contrato-carteira.md.
 begin;
 select plan(37);
+-- Hermetico: ignora series carregadas no banco local (scripts/carregar-series-bcb.mjs); o rollback final as restaura.
+delete from public.serie_indice;
 
 insert into auth.users (id, aud, role, email, invited_at) values
   ('a1000000-0000-0000-0000-00000000000a', 'authenticated', 'authenticated', 'a@teste.local', now()),

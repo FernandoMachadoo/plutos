@@ -3,6 +3,8 @@
 -- colunas proibidas (H-06.3) e totais do painel.
 begin;
 select plan(60);
+-- Hermetico: ignora series carregadas no banco local (scripts/carregar-series-bcb.mjs); o rollback final as restaura.
+delete from public.serie_indice;
 
 insert into auth.users (id, aud, role, email, invited_at) values
   ('a1000000-0000-0000-0000-00000000000a', 'authenticated', 'authenticated', 'a@teste.local', now());

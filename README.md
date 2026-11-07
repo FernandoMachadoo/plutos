@@ -78,12 +78,37 @@ Desenho de conexao proposto (ainda NAO implementado; entra com o primeiro job, n
 
 Contrato completo (tabelas, RPCs, erros e o que o frontend implementa): `TASKS/T-0005-plutos-m1-carteira/outputs/backend-engineer-contrato-carteira.md` no ATLAS.
 
-- Tabelas do membro (todas com `membro_id`, RLS `membro_id = auth.uid()` E `membro_apto()`, sem excecao para o titular, sem acesso de `anon` e `job_*`): `instrumento`, `operacao`, `preco_manual`, `importacao`, `mapeamento_csv`. Valores em `numeric` com `CHECK` de faixa (NaN rejeitado). Referencias publicas de mercado (so leitura para membro apto): `serie_indice` (CDI, Selic, IPCA) e `feriado` (2024-2027, a conferir contra a ANBIMA).
+- Tabelas do membro (todas com `membro_id`, RLS `membro_id = auth.uid()` E `membro_apto()`, sem excecao para o titular, sem acesso de `anon` e `job_*`): `instrumento`, `operacao`, `preco_manual`, `importacao`, `mapeamento_csv`. Valores em `numeric` com `CHECK` de faixa (NaN rejeitado). Referencias publicas de mercado (so leitura para membro apto): `serie_indice` (CDI, Selic, IPCA) e `feriado` (2024-2027, conferido em 2026-11-07 contra a lista oficial da ANBIMA: 52 de 52 datas coincidem).
 - RPCs (todas `security invoker`, `search_path` vazio): `registrar_operacao`, `importar_operacoes` (previa e confirmacao, idempotente por `hash_linha`), `desfazer_importacao`, `posicoes_carteira`, `resumo_carteira`, `valor_renda_fixa`.
 - Curva da renda fixa em SQL (`private.fator_renda_fixa`, `private.dias_uteis`): pos-fixado (CDI/Selic), prefixado e IPCA + taxa, sempre rotulada "estimativa bruta". Oraculo independente em Python: `py -I scripts/oraculo-renda-fixa.py`.
 - Codigos de erro proprios: `RA001` reautenticacao, `RB001` saldo, `RB002` linha/regra invalida, `RB003` lote fora dos limites, `RB004` lote nao encontrado.
 - `excluir_minha_conta()` remove a carteira inteira por cascata (`membro` -> tabelas com `membro_id`); o pgTAP `08_exclusao_carteira` enumera as tabelas com `membro_id` e falha se surgir uma nova sem a cascata.
 - Reversao local: `supabase/rollback/20261107140000_carteira_m1_down.sql` (apaga as tabelas da carteira e volta a janela a 300 s).
+
+### Series de mercado (CDI, Selic, IPCA) e feriados
+
+Sem series carregadas, CDB/LCI/LCA/Tesouro pos-fixado ou IPCA+ valem so o principal e aparecem como "estimativa". Para carregar no banco **local**:
+
+```powershell
+npx supabase start
+node scripts/carregar-series-bcb.mjs --dry-run   # consulta e valida; nao grava
+node scripts/carregar-series-bcb.mjs             # carrega (upsert idempotente) desde 2024-01-01
+node scripts/carregar-series-bcb.mjs --inicio 2025-01-01 --fim 2026-06-30
+```
+
+- Fonte: API publica de series temporais do BCB (SGS), somente leitura e sem login: CDI = serie 12 (% ao dia), Selic = 11 (% ao dia), IPCA = 433 (% no mes, data = dia 1). Documentacao: <https://dadosabertos.bcb.gov.br/dataset/11-taxa-de-juros---selic> (consultada em 2026-11-07; janela maxima de 10 anos e filtros obrigatorios; dados abertos sob ODbL). Sao 3 requisicoes por execucao.
+- Validacao antes de gravar (qualquer erro aborta tudo): datas reais, valores decimais estritos (sem NaN/notacao cientifica), faixas (CDI/Selic entre 0 e 1% ao dia; IPCA entre -2 e 5% no mes), sem duplicatas, sem dado em fim de semana ou feriado, e **sem dia util sem taxa** nem mes sem IPCA (usa `public.feriado` para explicar ausencias). A defasagem de publicacao no fim da serie (ate 5 dias uteis; ate 2 meses de IPCA) vira aviso, nao erro.
+- Seguranca: o script nao usa credencial nem host. Grava por `docker exec supabase_db_<projeto> psql` (socket Unix dentro do conteiner) e **recusa** `PGHOST`/`DATABASE_URL` remotos, `DOCKER_HOST` remoto, conteiner fora do padrao `supabase_db_*` ou sem imagem `supabase/postgres`, alem das opcoes `--host`, `--url` e `--remote`. Nunca toca o projeto hospedado.
+- Conferencia independente da curva com as series reais: `scripts/verificar-renda-fixa-series-reais.sql` (transacao com ROLLBACK, banco local) e `scripts/oraculo-renda-fixa-series.py` (Python, decimal de 60 digitos; ver o cabecalho do arquivo para exportar as series).
+- Os testes pgTAP 08, 09 e 10 apagam `serie_indice` dentro da propria transacao (rollback no fim): rodam com ou sem series carregadas.
+- Calendario `public.feriado`: conferido contra <https://www.anbima.com.br/feriados/arqs/feriados_nacionais.xls> (consulta unica em 2026-11-07), sem divergencia. O arquivo da ANBIMA vai ate 2099; estender o calendario alem de 2027 e uma migracao nova (a curva marca "estimativa" depois de 31/12/2027).
+
+**Carga no projeto hospedado (NAO implementada; exige aprovacao explicita do usuario).** Desenho:
+1. Um job agendado (GitHub Actions) executa o coletor com o papel `job_coleta`, e nunca com a chave secreta nem com o papel `postgres`.
+2. Migracao propria concede o minimo: `grant select, insert, update on public.serie_indice to job_coleta` (somente essa tabela; nada em `membro`, carteira ou `feriado`) e uma politica `to job_coleta` para `insert`/`update` (a tabela tem RLS ligado e hoje so a politica de leitura de `authenticated`). O teste `02_catalogo_e_papeis` passa a esperar exatamente esse GRANT.
+3. O login de `job_coleta` e habilitado a mao pelo operador e a string de conexao fica so como segredo do job (secao "Papeis de banco dos jobs"); pooler em modo transacao, TLS obrigatorio.
+4. O coletor reaproveita a validacao deste script (mesmas regras) e grava por upsert idempotente; falha de validacao nao grava nada e o job falha de forma visivel.
+5. Antes de qualquer execucao no hospedado: aprovacao do usuario para a migracao (`db push`) e para a primeira carga.
 
 ## CI e segredos (T-0004 follow-up)
 
