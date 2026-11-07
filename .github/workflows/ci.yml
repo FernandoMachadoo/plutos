@@ -1,0 +1,59 @@
+# CI do PLUTOS. NAO EXECUTADO: o repositorio nao tem remoto (T-0004); este arquivo so
+# define o pipeline que sera usado quando houver GitHub. Nada aqui publica ou faz deploy.
+# Regras: permissoes minimas do GITHUB_TOKEN, actions fixadas por SHA (comentario com a
+# tag), sem segredos (o build usa apenas valores publicos ficticios), npm ci com lockfile.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qualidade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Valores publicos ficticios, so para o build validar o ambiente. Nenhuma chave real.
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-chave-publica-ficticia
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "26"
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run check:secrets
+      - run: npm run build
+      - run: npm run check:bundle
+      # Bloqueador: vulnerabilidades de producao. As moderadas so de desenvolvimento
+      # (cadeia do ESLint) sao acompanhadas a parte; nao usar `npm audit fix --force`.
+      - run: npm audit --omit=dev
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # historico completo
+          persist-credentials: false
+      # Binario oficial via imagem (a gitleaks-action exige licenca em organizacoes).
+      # Versao igual a usada localmente (8.30.1). --redact: nunca imprime o valor.
+      - name: gitleaks (historico completo)
+        run: >
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1
+          detect --source /repo --config /repo/.gitleaks.toml --redact --no-banner
