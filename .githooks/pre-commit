@@ -1,0 +1,25 @@
+#!/bin/sh
+# Pre-commit LOCAL (versionado). Ativacao uma vez por clone: git config core.hooksPath .githooks
+# Bloqueia o commit (falha fechada) se:
+#   1. scripts/check-secrets.mjs achar chave secreta/string de conexao no repositorio;
+#   2. o gitleaks achar segredo no que esta no indice (git --pre-commit --staged, com --redact);
+#   3. node ou gitleaks nao estiverem disponiveis.
+# Nunca imprime valores de segredo. Nao use --no-verify para contornar: corrija o achado
+# (ou, se for falso positivo comprovado, ajuste .gitleaks.toml em commit proprio).
+root=$(git rev-parse --show-toplevel) || exit 1
+cd "$root" || exit 1
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "pre-commit: node nao encontrado no PATH; commit bloqueado." >&2
+  exit 1
+fi
+
+node scripts/check-secrets.mjs || {
+  echo "pre-commit: check:secrets falhou; commit bloqueado." >&2
+  exit 1
+}
+
+node scripts/check-gitleaks.mjs --staged || {
+  echo "pre-commit: gitleaks falhou ou nao esta instalado; commit bloqueado." >&2
+  exit 1
+}

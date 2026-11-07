@@ -1,0 +1,20 @@
+# Configuracao do gitleaks (varredura de segredos no historico, no CI e no pre-commit).
+# Estende as regras padrao. Allowlist so para o estritamente necessario; nunca por
+# diretorio inteiro e nunca para valores reais. Fixtures de teste com formato de
+# segredo sao montadas em tempo de execucao (ver tests/unit/check-*.test.ts), por isso
+# nao precisam de excecao. .env.example so tem nomes de variaveis e tambem nao precisa.
+title = "PLUTOS gitleaks"
+
+[extend]
+useDefault = true
+
+# Falso positivo conhecido: literal de teste ("abcdefgh1234") passado como token_hash
+# ficticio, detectado como generic-api-key. Casa por arquivo E por texto exato.
+# Remover quando o teste deixar de usar o literal (preferir montar em runtime).
+[[allowlists]]
+description = "token_hash ficticio de teste em identidade-schemas.test.ts"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "line"
+paths = ['''^tests/unit/identidade-schemas\.test\.ts$''']
+regexes = ['''token_hash: "abcdefgh1234"''']
