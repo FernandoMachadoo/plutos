@@ -29,6 +29,8 @@ npm run typecheck    # tsc --noEmit (TypeScript estrito)
 npm test             # Vitest (unitarios)
 npm run check:secrets  # falha se houver valor de chave secreta/string de conexao no repositorio, nome de chave secreta no app web ou arquivo acima de 2 MB
 npm run build
+npm run check:bundle   # APOS o build: varre .next/static e .next/server (service_role, sb_secret_, string de conexao, JWT service_role); falha fechada
+npm run check:gitleaks # gitleaks sobre o historico git (--redact; nunca imprime valores)
 ```
 
 ## Banco local (Supabase)
@@ -49,7 +51,7 @@ npx supabase stop
 
 ## Regras de seguranca
 
-- A chave secreta do Supabase (`service_role` / `sb_secret_*`) nunca vai para o codigo do app nem para a Vercel; `npm run check:secrets` aplica a regra. Valores de chave secreta e strings de conexao do banco (usuario:senha@host) sao proibidos em qualquer arquivo versionado (inclusive `jobs/`, `.github/`, docs e `.env*`); apenas o NOME da variavel, sem valor, e permitido fora do app web. Nao detecta evasao (concatenacao, base64) nem varre o bundle `.next`.
+- A chave secreta do Supabase (`service_role` / `sb_secret_*`) nunca vai para o codigo do app nem para a Vercel; `npm run check:secrets` aplica a regra. Valores de chave secreta e strings de conexao do banco (usuario:senha@host) sao proibidos em qualquer arquivo versionado (inclusive `jobs/`, `.github/`, docs e `.env*`); apenas o NOME da variavel, sem valor, e permitido fora do app web. Nao detecta evasao (concatenacao, base64). O bundle (`.next/static` e `.next/server`, sem source maps do servidor, que embutem a documentacao das bibliotecas) e varrido por `npm run check:bundle` depois do build.
 - O app confia em `x-forwarded-host`/`Host` da requisicao para montar redirects (`src/lib/destino.ts`).
 - Fora da Vercel, o proxy reverso deve SOBRESCREVER `x-forwarded-host` (nunca repassar o valor do cliente).
 - Em dev, use `127.0.0.1` ou `localhost` de forma consistente (cookies de sessao sao por host).
@@ -58,3 +60,22 @@ npx supabase stop
 - Convites e suspensao/remocao de membros sao feitos pelo titular no painel do Supabase.
 - Somente usuario CONVIDADO (invite do Auth, que grava `invited_at`) vira membro `ativo`. Usuario criado de outro modo (autocadastro, `createUser` do admin) nasce `ativo=false` e o titular o ativa por SQL. Desative o cadastro publico tambem no projeto hospedado.
 - `excluir_minha_conta()` e bloqueada (erro `55000`) quando o chamador e o unico titular ativo: transfira o papel de titular antes.
+- `excluir_minha_conta()` exige **autenticacao recente** (migracao 3): o `iat` do JWT E o instante do login (`amr[].timestamp`) precisam estar dentro de **300 s** (tolerancia de 60 s para relogio adiantado). So o `iat` nao basta, porque o refresh o renova; o `amr` e preservado pelo refresh e so muda com novo login. Claim ausente ou malformado = recusa. Erro `RA001` ("reautenticacao necessaria"). O fluxo do app (`signInWithPassword` e, em seguida, a RPC na mesma instancia do cliente) emite token novo e continua funcionando.
+- Cada exclusao grava um evento `conta_excluida` em `private.evento_seguranca` (somente tipo e instante, sem uuid, e-mail ou qualquer dado pessoal). A tabela tem RLS ligado e nenhum grant: nem `anon`, `authenticated` nem os papeis de jobs a acessam; so a funcao `SECURITY DEFINER` insere. Consulta: operador, pelo painel/SQL.
+- **Versao vigente do termo** (R-05): definida no banco por `private.versao_termo_vigente()` (hoje `'1'`, igual a `VERSAO_TERMO` do frontend). Trocar a versao = migracao nova que redefine a funcao e atualiza `VERSAO_TERMO`; quem aceitou so a anterior volta a `consentiu=false` ate aceitar a nova. `INSERT` em `consentimento` so aceita a versao vigente (RLS). `meu_estado()` devolve `(ativo, consentiu, termo_vigente)`; `membro_apto()` considera apenas o aceite vigente.
+
+### Papeis de banco dos jobs (R-08)
+
+`job_coleta`, `job_analise`, `job_manutencao` e `job_ml` sao `NOLOGIN`, `NOINHERIT`, sem `BYPASSRLS`, e hoje **nao tem nenhum privilegio** de tabela, sequencia ou funcao (nem objetos futuros de `postgres`: ACL padrao revogada). O catalogo e testado em pgTAP (`02_catalogo_e_papeis`): unico membro de cada papel e `postgres`, com ADMIN OPTION mas **sem INHERIT e sem SET** (resultado do `CREATE ROLE` feito pelo dono das migracoes), e ninguem mais (`anon`, `authenticated`, `authenticator`, `service_role`) herda ou administra esses papeis.
+
+Desenho de conexao proposto (ainda NAO implementado; entra com o primeiro job, no M1+):
+1. Cada job usa **o seu proprio papel**, com o login habilitado pelo operador fora do repositorio (`ALTER ROLE job_x LOGIN PASSWORD ...` executado a mao; a senha vai direto ao gerenciador de segredos do GitHub Actions, nunca a um arquivo).
+2. A string de conexao de cada job e um segredo separado do ambiente do job (nunca da Vercel nem do app web); conexao pelo pooler em modo transacao, TLS obrigatorio.
+3. Cada migracao que criar uma tabela de job concede o **minimo por papel e por coluna** (ex.: `grant select, insert on public.cotacao to job_coleta`) e acrescenta o teste de catalogo correspondente. `job_ml` nunca recebe acesso a carteira ou membro.
+4. Quando o job precisar de RLS, uma politica `to job_x` explicita (negacao por padrao).
+
+## CI e segredos (T-0004 follow-up)
+
+- Pre-commit local versionado: `.githooks/pre-commit` roda `check:secrets` e `gitleaks git --pre-commit --staged --redact`; falha fechada se `node` ou `gitleaks` faltarem. Ative uma vez por clone: `git config core.hooksPath .githooks`. Instalar o gitleaks: `winget install Gitleaks.Gitleaks` (nova sessao do shell; o script tambem procura no diretorio do winget).
+- `.gitleaks.toml` estende as regras padrao; a unica excecao e o `token_hash` ficticio de teste (literal alfanumerico curto) em `tests/unit/identidade-schemas.test.ts` (falso positivo `generic-api-key`, casado por arquivo E linha). Fixtures com formato de segredo sao montadas em tempo de execucao e nao precisam de excecao; `.env.example` so tem nomes.
+- `.github/workflows/ci.yml` define o pipeline (lint, typecheck, test, check:secrets, build, check:bundle, `npm audit --omit=dev` como bloqueador e gitleaks no historico completo). **Nao foi executado**: nao ha remoto. Actions fixadas por SHA; confirme os SHAs ao criar o remoto.
