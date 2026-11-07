@@ -44,6 +44,8 @@ npx supabase stop
 - Reversao manual (somente local) das migracoes: `supabase/rollback/` (aplique na ordem inversa; a da migracao 2 antes da 1).
 - Funcoes novas nascem SEM `EXECUTE` para `PUBLIC`/`anon`/`authenticated`: cada migracao concede de forma explicita (`grant execute ... to authenticated`). O teste de catalogo (`02_catalogo_e_papeis`) falha se uma funcao de `public` ficar executavel por `anon` ou fora da lista explicita.
 - Nunca execute migracoes em banco compartilhado, de staging ou de producao sem aprovacao.
+- E-mail de convite: modelo em `supabase/templates/invite.html` (referenciado em `[auth.email.template.invite]` do `config.toml`). O link usa `{{ .SiteURL }}/auth/confirm?token_hash=...&type=invite` (query, lida por `GET /auth/confirm`; o modelo padrao usa fragmento `#`, que o servidor nao le). Em producao, configure o mesmo modelo e o Site URL no painel do Supabase. Localmente, os e-mails chegam no Mailpit (`http://127.0.0.1:54324`). Atencao (dev): `next dev` redireciona `/auth/confirm` para `http://localhost:3000`, mesmo quando o link foi aberto em `127.0.0.1`; o cookie de sessao e por host e se perde. Abra o link trocando o host para `localhost` (ou ajuste `site_url` para `http://localhost:3000`) ate o frontend corrigir o redirecionamento.
+- Limites do Auth local (`[auth.rate_limit]`): `sign_in_sign_ups = 10` e `token_verifications = 30` por 5 min por IP.
 
 ## Regras de seguranca
 
