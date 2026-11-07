@@ -5,6 +5,62 @@ Esta e a fundacao (M0): projeto web, Supabase local e a primeira migracao de seg
 
 A documentacao de produto e arquitetura fica no ATLAS (`PROJECTS/PLUTOS/docs/`).
 
+## Previa local
+
+Roteiro para ver o PLUTOS funcionando no seu computador, com dados de exemplo. Tudo roda so na sua maquina: nada vai para a internet (exceto a carga das taxas publicas do Banco Central, no passo 6) e nada e publicado. Os dados sao **ficticios** e o app **nao e recomendacao de investimento**.
+
+1. **Abra o Docker Desktop** e espere ele dizer que esta em execucao (o icone da baleia fica estavel).
+2. Abra o PowerShell na pasta do projeto (`plutos`) e instale as dependencias, uma unica vez:
+   ```powershell
+   npm ci
+   ```
+3. Confira o arquivo `.env.local`. Se ainda nao existir, copie `.env.example` para `.env.local` e preencha os dois valores `NEXT_PUBLIC_...` com o que aparece em `npx supabase status` (URL `http://127.0.0.1:54321` e a chave publica/anon).
+4. Ligue o banco local (a primeira vez demora alguns minutos, porque baixa as imagens):
+   ```powershell
+   npm run db:start
+   ```
+5. Crie as tabelas. Na primeira vez (ou para recomecar do zero, **apagando tudo do banco local**):
+   ```powershell
+   npm run db:reset
+   ```
+6. Carregue as taxas CDI, Selic e IPCA (consulta publica e somente leitura ao Banco Central, 3 pedidos). Sem elas, os titulos de renda fixa aparecem so pelo valor aplicado:
+   ```powershell
+   node scripts/carregar-series-bcb.mjs
+   ```
+7. Crie o usuario de demonstracao e a carteira de exemplo:
+   ```powershell
+   npm run seed:demo
+   ```
+   O comando mostra o e-mail e a senha de demonstracao e uma conferencia das posicoes. Pode ser repetido quantas vezes quiser: ele refaz a carteira do usuario demo sem mexer em mais ninguem.
+8. Ligue o app:
+   ```powershell
+   npm run dev
+   ```
+9. Abra <http://localhost:3000> no navegador (use `localhost`, nao `127.0.0.1`, para a sessao nao se perder).
+10. Entre com **e-mail `demo@plutos.local`** e **senha `Demo-Plutos-2026!`**. E uma conta de exemplo, so existe no seu banco local, e o termo de uso ja esta aceito.
+
+### O que ver em cada tela
+
+| Tela | Endereco | O que mostra |
+|---|---|---|
+| Carteira (painel) | `/carteira` | Totais por tipo de ativo e a lista de posicoes: 3 acoes (PETR4, VALE3, ITUB4), 2 CDBs, 1 LCI, 1 Tesouro e 1 fundo, com custo, valor atual e resultado. Procure os avisos de "estimativa" na renda fixa e de preco desatualizado no ITUB4 (proposital). |
+| Detalhe do ativo | clique em "Ver detalhes" de um ativo | Os lancamentos do ativo e, nos ativos de preco manual, o campo para informar um preco novo. PETR4 tem compras e uma venda. |
+| Adicionar ativo | `/carteira/novo` | Formulario para lancar compras, vendas e aplicacoes. Experimente informar uma venda maior que a quantidade em carteira: o app recusa. |
+| Importar | `/carteira/importar` | Importacao de planilha CSV, com previa antes de gravar. |
+| Fontes e avisos | `/fontes-e-avisos` | De onde vem cada informacao e os avisos legais. |
+
+### Como parar
+
+- Pare o app com `Ctrl+C` na janela do `npm run dev`.
+- Desligue o banco local com `npm run db:stop` (os dados ficam guardados para a proxima vez). Depois pode fechar o Docker Desktop.
+- Para recomecar do zero: `npm run db:reset`, carregue as taxas de novo (passo 6) e rode `npm run seed:demo`.
+
+### Notas tecnicas do seed
+
+- `scripts/seed-demo.mjs` so roda contra o Supabase **local**: recusa qualquer `NEXT_PUBLIC_SUPABASE_URL` que nao seja `localhost`/`127.0.0.1` e usa as mesmas guardas do carregador de series (conteiner `supabase_db_*`, Docker local). Nao usa nem imprime nenhuma chave do Supabase.
+- Os lancamentos passam pela funcao real `registrar_operacao`, com o papel `authenticated` do usuario demo; portanto RLS, restricoes e a regra de saldo valem como no app. Se faltar CDI, Selic ou IPCA no banco, o script para e manda rodar o passo 6.
+- A senha de demonstracao e fixa, ficticia e descartavel. Nunca reutilize uma senha real nem crie esse usuario fora do ambiente local.
+
 ## Requisitos
 
 - Node.js >= 26.13.0 e npm >= 11
