@@ -8,8 +8,9 @@
 //   desde 26/03/2025. Codigos: 12 = CDI (taxa % ao dia), 11 = Selic (taxa % ao dia), 433 = IPCA (variacao % no mes,
 //   data = dia 1 do mes). Dados abertos sob ODbL.
 // Seguranca: nao ha credencial alguma. A gravacao usa `docker exec <container> psql` pelo socket Unix DENTRO do
-// contêiner do Supabase local; o script recusa host remoto, DOCKER_HOST remoto e contêiner que nao seja
-// supabase_db_*. Nunca usa a chave secreta nem conecta ao projeto hospedado.
+// contêiner do Supabase local; o script recusa host remoto, DOCKER_HOST remoto, contexto do Docker cujo endpoint
+// nao seja npipe:// ou unix:// (SEC-004) e contêiner que nao seja supabase_db_*. Nunca usa a chave secreta nem
+// conecta ao projeto hospedado.
 // Idempotente: upsert por (serie, data_ref); reexecutar nao duplica. --dry-run valida e nao grava.
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -239,11 +240,27 @@ export function assegurarBancoLocal({ env, container, executar }) {
   if (!/^supabase_db_[a-z0-9_-]+$/.test(container)) {
     throw new Error("recusado: o contêiner precisa se chamar supabase_db_<projeto> (Supabase local)");
   }
+  // SEC-004: o contexto do Docker (variavel DOCKER_CONTEXT ou o contexto ativo do CLI) tambem escolhe o daemon.
+  // Exige-se que o endpoint seja um pipe/socket local; ssh://, tcp:// (inclusive 127.0.0.1) e contexto
+  // que nao se consegue verificar sao recusados.
+  const contexto = (env.DOCKER_CONTEXT ?? "").trim();
+  if (contexto && !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(contexto)) {
+    throw new Error("recusado: DOCKER_CONTEXT com nome invalido");
+  }
+  const ctx = executar("docker", ["context", "inspect", ...(contexto ? [contexto] : []), "--format", "{{.Endpoints.docker.Host}}"]);
+  const endpoint = String(ctx.stdout ?? "").trim();
+  if (ctx.status !== 0 || !endpoint) {
+    throw new Error("recusado: nao foi possivel verificar o contexto do Docker");
+  }
+  if (!/^(npipe|unix):\/\//i.test(endpoint)) {
+    throw new Error("recusado: o contexto do Docker aponta para um daemon que nao e local (so npipe:// ou unix://)");
+  }
   const r = executar("docker", ["inspect", "--format", "{{.State.Running}}|{{.Config.Image}}", container]);
   if (r.status !== 0) throw new Error(`contêiner ${container} nao encontrado; rode "npx supabase start"`);
   const [rodando, imagem] = String(r.stdout).trim().split("|");
   if (rodando !== "true") throw new Error(`contêiner ${container} nao esta em execucao; rode "npx supabase start"`);
   if (!/supabase\/postgres/.test(imagem ?? "")) throw new Error("recusado: o contêiner nao usa a imagem supabase/postgres");
+  return { endpoint };
 }
 
 function psql(container, sql, executar) {
@@ -321,7 +338,8 @@ export async function main(argv, deps = {}) {
   if (fim > hoje) throw new Error("--fim no futuro");
   if (opc.inicio > fim) throw new Error("--inicio depois de --fim");
 
-  assegurarBancoLocal({ env, container: opc.container, executar });
+  const { endpoint } = assegurarBancoLocal({ env, container: opc.container, executar });
+  log(`Docker: ${endpoint}; contêiner ${opc.container}.`);
   const feriados = new Set(
     psql(opc.container, "select data from public.feriado order by 1;", executar).split(/\r?\n/).filter((l) => ISO.test(l)),
   );

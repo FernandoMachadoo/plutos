@@ -146,8 +146,12 @@ describe("montarSql", () => {
 const urlComCredencial = (u: string, p: string, host: string) => ["postgresql", "://", u, ":", p, "@", host, "/postgres"].join("");
 
 describe("assegurarBancoLocal", () => {
-  const ok = () => ({ status: 0, stdout: "true|public.ecr.aws/supabase/postgres:17.6\n", stderr: "" });
-  const chamar = (env: Record<string, string>, container = "supabase_db_plutos", executar = ok) =>
+  // `docker context inspect` responde o endpoint local; `docker inspect` responde o estado do contêiner.
+  const ENDPOINT_LOCAL = "npipe:////./pipe/dockerDesktopLinuxEngine\n";
+  const docker = (inspecao: { status: number; stdout: string; stderr: string }) => (_cmd: string, args: string[]) =>
+    args[0] === "context" ? { status: 0, stdout: ENDPOINT_LOCAL, stderr: "" } : inspecao;
+  const ok = docker({ status: 0, stdout: "true|public.ecr.aws/supabase/postgres:17.6\n", stderr: "" });
+  const chamar = (env: Record<string, string>, container = "supabase_db_plutos", executar: (c: string, a: string[]) => unknown = ok) =>
     m.assegurarBancoLocal({ env, container, executar });
   it("aceita o contêiner local do Supabase", () => {
     expect(() => chamar({})).not.toThrow();
@@ -160,9 +164,9 @@ describe("assegurarBancoLocal", () => {
     expect(() => chamar({ DOCKER_HOST: "tcp://10.0.0.5:2375" })).toThrow(/remoto/);
     expect(() => chamar({}, "meu_banco")).toThrow(/supabase_db_/);
     expect(() => chamar({}, "supabase_db_x; rm -rf")).toThrow(/supabase_db_/);
-    expect(() => chamar({}, "supabase_db_plutos", () => ({ status: 0, stdout: "true|postgres:16\n", stderr: "" }))).toThrow(/imagem/);
-    expect(() => chamar({}, "supabase_db_plutos", () => ({ status: 1, stdout: "", stderr: "" }))).toThrow(/nao encontrado/);
-    expect(() => chamar({}, "supabase_db_plutos", () => ({ status: 0, stdout: "false|public.ecr.aws/supabase/postgres:17\n", stderr: "" }))).toThrow(/execucao/);
+    expect(() => chamar({}, "supabase_db_plutos", docker({ status: 0, stdout: "true|postgres:16\n", stderr: "" }))).toThrow(/imagem/);
+    expect(() => chamar({}, "supabase_db_plutos", docker({ status: 1, stdout: "", stderr: "" }))).toThrow(/nao encontrado/);
+    expect(() => chamar({}, "supabase_db_plutos", docker({ status: 0, stdout: "false|public.ecr.aws/supabase/postgres:17\n", stderr: "" }))).toThrow(/execucao/);
   });
   it("a mensagem de erro nunca repete a URL (credenciais)", () => {
     try {
@@ -180,6 +184,7 @@ describe("main (rede e docker simulados)", () => {
     const urls: string[] = [];
     const executar = (cmd: string, args: string[], input?: string) => {
       chamadas.push({ cmd, args, input });
+      if (args[0] === "context") return { status: 0, stdout: "npipe:////./pipe/dockerDesktopLinuxEngine\n", stderr: "" };
       if (args[0] === "inspect") return { status: 0, stdout: "true|public.ecr.aws/supabase/postgres:17\n", stderr: "" };
       if (input?.includes("from public.feriado")) return { status: 0, stdout: [...FERIADOS].sort().join("\n") + "\n", stderr: "" };
       return { status: 0, stdout: "cdi|30|2\nselic|30|0\nipca|2|0\n", stderr: "" };

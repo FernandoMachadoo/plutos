@@ -298,8 +298,8 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private' and p.proname not like 'zz\_%'
       and has_function_privilege('authenticated', p.oid, 'EXECUTE')),
-  array['cnpj_valido', 'dias_uteis', 'fator_renda_fixa', 'inserir_linha_operacao', 'membro_apto', 'membro_ativo',
-        'saldo_negativo', 'versao_termo_vigente'],
+  array['cnpj_valido', 'dias_uteis', 'fator_renda_fixa', 'inserir_linha_operacao', 'limites_carteira', 'membro_apto',
+        'membro_ativo', 'saldo_negativo', 'teto_excedido', 'travar_instrumentos', 'versao_termo_vigente'],
   'F-04/R-05/M1: authenticated executa em private somente a lista explicita (auxiliares puros e de carteira; nunca gatilhos nem autenticacao_recente)');
 
 -- ---------------------------------------------------------------------------
