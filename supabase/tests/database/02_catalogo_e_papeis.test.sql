@@ -2,7 +2,7 @@
 -- jobs), SEC-002 (papel nao editavel) e SEC-005 (vazamento indireto): catalogo de
 -- privilegios por tabela, COLUNA, view materializada, sequencia e EXECUTE por papel.
 begin;
-select plan(31);
+select plan(39);
 
 -- ---------------------------------------------------------------------------
 -- Consultas de catalogo reutilizadas (funcoes temporarias; somem com a sessao).
@@ -43,6 +43,28 @@ create function pg_temp.n_escrita_membro() returns bigint language sql as $$
   select count(*) from pg_attribute a
    where a.attrelid = 'public.membro'::regclass and a.attnum > 0 and not a.attisdropped
      and has_column_privilege('authenticated', a.attrelid, a.attnum, 'INSERT,UPDATE');
+$$;
+
+-- relacoes (tabela, view, matview, sequencia) do schema private acessiveis a anon,
+-- authenticated, PUBLIC ou papeis de jobs: o esperado e 0 (private nao tem API)
+create function pg_temp.n_private_expostas() returns bigint language sql as $$
+  select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace,
+         (values ('anon'), ('authenticated'), ('public'), ('job_coleta'), ('job_analise'), ('job_manutencao'), ('job_ml')) r(nome)
+   where n.nspname = 'private' and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+     and ((c.relkind <> 'S'
+           and (has_any_column_privilege(r.nome, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
+                or has_table_privilege(r.nome, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')))
+       or (c.relkind = 'S' and has_sequence_privilege(r.nome, c.oid, 'USAGE,SELECT,UPDATE')));
+$$;
+-- R-08: membros de papeis de job que nao sejam o dono das migracoes (postgres)
+create function pg_temp.n_membros_de_jobs_fora_postgres() returns bigint language sql as $$
+  select count(*) from pg_auth_members a join pg_roles r on r.oid = a.roleid join pg_roles m on m.oid = a.member
+   where r.rolname in ('job_coleta', 'job_analise', 'job_manutencao', 'job_ml') and m.rolname <> 'postgres';
+$$;
+-- R-08: ACL padrao (pg_default_acl) com algum privilegio para papeis de job
+create function pg_temp.n_default_acl_jobs() returns bigint language sql as $$
+  select count(*) from pg_default_acl d, aclexplode(d.defaclacl) a join pg_roles r on r.oid = a.grantee
+   where r.rolname in ('job_coleta', 'job_analise', 'job_manutencao', 'job_ml');
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -255,6 +277,61 @@ select is(
     where n.nspname in ('public', 'private') and p.prosecdef
       and not coalesce('search_path=""' = any (p.proconfig), false)),
   0::bigint, 'toda funcao SECURITY DEFINER tem search_path vazio');
+
+-- ---------------------------------------------------------------------------
+-- F-04: trilha de eventos (private) e funcoes de private
+-- ---------------------------------------------------------------------------
+-- 32 RLS ligado e nenhuma politica: nega tudo a quem nao e dono/BYPASSRLS
+select is(
+  (select c.relrowsecurity::text || ':' || (select count(*) from pg_policies p where p.schemaname = 'private' and p.tablename = 'evento_seguranca')
+     from pg_class c where c.oid = 'private.evento_seguranca'::regclass),
+  'true:0', 'F-04: private.evento_seguranca com RLS ligado e sem politica');
+
+-- 33 nada em private (tabela/sequencia) e acessivel a anon/authenticated/PUBLIC/jobs
+select is(pg_temp.n_private_expostas(), 0::bigint,
+  'F-04: relacoes de private sem privilegio para anon, authenticated, PUBLIC e papeis de jobs');
+
+-- 34 (lista explicita de EXECUTE de authenticated em private; autenticacao_recente nao entra)
+select is(
+  (select coalesce(array_agg(p.proname::text order by p.proname::text), '{}') from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private' and p.proname not like 'zz\_%'
+      and has_function_privilege('authenticated', p.oid, 'EXECUTE')),
+  array['membro_apto', 'membro_ativo', 'versao_termo_vigente'],
+  'F-04/R-05: authenticated executa em private somente a lista explicita (membro_apto, membro_ativo, versao_termo_vigente)');
+
+-- ---------------------------------------------------------------------------
+-- R-08: ADMIN OPTION, heranca e ACL padrao dos papeis de jobs
+-- ---------------------------------------------------------------------------
+-- 35 so o dono das migracoes (postgres) e membro, sem herdar privilegios nem poder fazer SET ROLE
+select is(
+  (select coalesce(array_agg(distinct m.rolname::text || ':' || a.inherit_option || ':' || a.set_option order by m.rolname::text || ':' || a.inherit_option || ':' || a.set_option), '{}')
+     from pg_auth_members a join pg_roles r on r.oid = a.roleid join pg_roles m on m.oid = a.member
+    where r.rolname in ('job_coleta', 'job_analise', 'job_manutencao', 'job_ml')),
+  array['postgres:false:false'],
+  'R-08: unico membro dos papeis de jobs e postgres, sem INHERIT e sem SET (nem anon, authenticated, authenticator, service_role)');
+
+-- 36 ADMIN OPTION: so postgres (concedido automaticamente a quem cria o papel)
+select is(
+  (select coalesce(array_agg(distinct m.rolname::text order by m.rolname::text), '{}')
+     from pg_auth_members a join pg_roles r on r.oid = a.roleid join pg_roles m on m.oid = a.member
+    where r.rolname in ('job_coleta', 'job_analise', 'job_manutencao', 'job_ml') and a.admin_option),
+  array['postgres'],
+  'R-08: ADMIN OPTION sobre papeis de jobs somente com postgres');
+
+-- 37 nenhuma ACL padrao concede algo a papeis de jobs
+select is(pg_temp.n_default_acl_jobs(), 0::bigint,
+  'R-08: nenhuma ACL padrao (pg_default_acl) concede privilegio a papeis de jobs');
+
+-- 38 auto-teste: conceder um papel de job a outro papel e detectado
+grant job_ml to anon;
+select is(pg_temp.n_membros_de_jobs_fora_postgres(), 1::bigint, 'auto-teste: GRANT de papel de job a anon e detectado');
+revoke job_ml from anon;
+
+-- 39 auto-teste: ACL padrao concedida a papel de job e detectada
+alter default privileges for role postgres in schema public grant select on tables to job_ml;
+select is(pg_temp.n_default_acl_jobs(), 1::bigint, 'auto-teste: ACL padrao para papel de job e detectada');
+alter default privileges for role postgres in schema public revoke select on tables from job_ml;
 
 select * from finish();
 rollback;

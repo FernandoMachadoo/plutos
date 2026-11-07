@@ -2,6 +2,14 @@
 begin;
 select plan(33);
 
+-- Claims de um login feito agora (ou ha p_idade segundos): iat e amr[].timestamp, como o Auth emite.
+create function pg_temp.claims(p_sub uuid, p_idade int default 0) returns text language sql as $$
+  select json_build_object('sub', p_sub, 'role', 'authenticated',
+    'iat', extract(epoch from clock_timestamp())::bigint - p_idade,
+    'amr', json_build_array(json_build_object('method', 'password',
+             'timestamp', extract(epoch from clock_timestamp())::bigint - p_idade)))::text
+$$;
+
 -- Fixtures (como postgres): 4 usuarios de Auth CONVIDADOS (invited_at preenchido,
 -- como faz o invite do Auth); o gatilho cria os membros ativos (R-04).
 insert into auth.users (id, aud, role, email, invited_at) values
@@ -12,9 +20,9 @@ insert into auth.users (id, aud, role, email, invited_at) values
 
 -- A, B e C consentiram; D (sem consentimento) nao.
 insert into public.consentimento (membro_id, versao_termo) values
-  ('aaaaaaaa-0000-0000-0000-00000000000a', 'v1'),
-  ('bbbbbbbb-0000-0000-0000-00000000000b', 'v1'),
-  ('cccccccc-0000-0000-0000-00000000000c', 'v1');
+  ('aaaaaaaa-0000-0000-0000-00000000000a', '1'),
+  ('bbbbbbbb-0000-0000-0000-00000000000b', '1'),
+  ('cccccccc-0000-0000-0000-00000000000c', '1');
 
 -- 1-3. Gatilho de criacao do membro
 select is((select papel from public.membro where id = 'aaaaaaaa-0000-0000-0000-00000000000a'),
@@ -122,7 +130,7 @@ select results_eq($$select ativo, consentiu from public.meu_estado()$$,
                   $$values (true, false)$$, 'meu_estado: D ativo, sem consentimento');
 -- 27
 select lives_ok(
-  $$insert into public.consentimento (membro_id, versao_termo) values ('dddddddd-0000-0000-0000-00000000000d', 'v1')$$,
+  $$insert into public.consentimento (membro_id, versao_termo) values ('dddddddd-0000-0000-0000-00000000000d', '1')$$,
   'D registra o proprio consentimento');
 -- 28
 select is((select count(*) from public.membro), 1::bigint, 'apos consentir: le o proprio membro');
@@ -134,7 +142,10 @@ set local request.jwt.claims = '{"role":"authenticated"}';
 -- 29 (sem sub: nao autenticado)
 select throws_ok($$select public.excluir_minha_conta()$$, '28000', 'nao autenticado',
                  'excluir_minha_conta sem sessao falha');
-set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-00000000000a","role":"authenticated"}';
+-- F-04: a exclusao exige autenticacao recente (iat e amr de agora)
+reset role;
+do $$ begin perform set_config('request.jwt.claims', pg_temp.claims('aaaaaaaa-0000-0000-0000-00000000000a'), true); end $$;
+set local role authenticated;
 select lives_ok($$select public.excluir_minha_conta()$$, 'A exclui a propria conta');
 reset role;
 -- 30
