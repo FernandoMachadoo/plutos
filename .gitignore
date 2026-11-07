@@ -22,3 +22,6 @@ AGENTS.md
 # Playwright
 test-results/
 playwright-report/
+
+# Capturas de tela dos E2E (geradas)
+tests/e2e/capturas/

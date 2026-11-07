@@ -63,7 +63,17 @@ export async function convidar(email: string): Promise<string> {
 export async function apagarUsuario(id: string): Promise<void> {
   // 404 = ja excluido (por exemplo, pelo proprio teste de exclusao).
   const resposta = await fetch(`${API}/auth/v1/admin/users/${id}`, { method: "DELETE", headers: cabecalhosAdmin() });
-  if (!resposta.ok && resposta.status !== 404) throw new Error(`limpeza falhou: HTTP ${resposta.status}`);
+  if (resposta.ok || resposta.status === 404) return;
+  // Defeito D-01 (T-0005): com a migracao da carteira, o DELETE pela API Admin do Auth devolve 500
+  // ("permission denied for schema private"). A limpeza usa SQL local para nao deixar lixo; o defeito
+  // tem teste proprio em carteira.spec.ts ("exclusao de usuario pela API Admin").
+  sql(`delete from auth.users where id = '${id}'`);
+}
+
+/** Tenta a exclusao pela API Admin (sem fallback) e devolve o status HTTP. */
+export async function apagarUsuarioPelaApiAdmin(id: string): Promise<number> {
+  const resposta = await fetch(`${API}/auth/v1/admin/users/${id}`, { method: "DELETE", headers: cabecalhosAdmin() });
+  return resposta.status;
 }
 
 export async function usuarioExiste(id: string): Promise<boolean> {
