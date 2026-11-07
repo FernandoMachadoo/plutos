@@ -60,7 +60,7 @@ npx supabase stop
 - Convites e suspensao/remocao de membros sao feitos pelo titular no painel do Supabase.
 - Somente usuario CONVIDADO (invite do Auth, que grava `invited_at`) vira membro `ativo`. Usuario criado de outro modo (autocadastro, `createUser` do admin) nasce `ativo=false` e o titular o ativa por SQL. Desative o cadastro publico tambem no projeto hospedado.
 - `excluir_minha_conta()` e bloqueada (erro `55000`) quando o chamador e o unico titular ativo: transfira o papel de titular antes.
-- `excluir_minha_conta()` exige **autenticacao recente** (migracao 3): o `iat` do JWT E o instante do login (`amr[].timestamp`) precisam estar dentro de **300 s** (tolerancia de 60 s para relogio adiantado). So o `iat` nao basta, porque o refresh o renova; o `amr` e preservado pelo refresh e so muda com novo login. Claim ausente ou malformado = recusa. Erro `RA001` ("reautenticacao necessaria"). O fluxo do app (`signInWithPassword` e, em seguida, a RPC na mesma instancia do cliente) emite token novo e continua funcionando.
+- `excluir_minha_conta()` exige **autenticacao recente** (migracao 3): o `iat` do JWT E o instante do login (`amr[].timestamp`) precisam estar dentro de **120 s** (migracao 4; era 300 s) (tolerancia de 60 s para relogio adiantado). So o `iat` nao basta, porque o refresh o renova; o `amr` e preservado pelo refresh e so muda com novo login. Claim ausente ou malformado = recusa. Erro `RA001` ("reautenticacao necessaria"). O fluxo do app (`signInWithPassword` e, em seguida, a RPC na mesma instancia do cliente) emite token novo e continua funcionando.
 - Cada exclusao grava um evento `conta_excluida` em `private.evento_seguranca` (somente tipo e instante, sem uuid, e-mail ou qualquer dado pessoal). A tabela tem RLS ligado e nenhum grant: nem `anon`, `authenticated` nem os papeis de jobs a acessam; so a funcao `SECURITY DEFINER` insere. Consulta: operador, pelo painel/SQL.
 - **Versao vigente do termo** (R-05): definida no banco por `private.versao_termo_vigente()` (hoje `'1'`, igual a `VERSAO_TERMO` do frontend). Trocar a versao = migracao nova que redefine a funcao e atualiza `VERSAO_TERMO`; quem aceitou so a anterior volta a `consentiu=false` ate aceitar a nova. `INSERT` em `consentimento` so aceita a versao vigente (RLS). `meu_estado()` devolve `(ativo, consentiu, termo_vigente)`; `membro_apto()` considera apenas o aceite vigente.
 
@@ -73,6 +73,17 @@ Desenho de conexao proposto (ainda NAO implementado; entra com o primeiro job, n
 2. A string de conexao de cada job e um segredo separado do ambiente do job (nunca da Vercel nem do app web); conexao pelo pooler em modo transacao, TLS obrigatorio.
 3. Cada migracao que criar uma tabela de job concede o **minimo por papel e por coluna** (ex.: `grant select, insert on public.cotacao to job_coleta`) e acrescenta o teste de catalogo correspondente. `job_ml` nunca recebe acesso a carteira ou membro.
 4. Quando o job precisar de RLS, uma politica `to job_x` explicita (negacao por padrao).
+
+## Carteira (M1, migracao 4)
+
+Contrato completo (tabelas, RPCs, erros e o que o frontend implementa): `TASKS/T-0005-plutos-m1-carteira/outputs/backend-engineer-contrato-carteira.md` no ATLAS.
+
+- Tabelas do membro (todas com `membro_id`, RLS `membro_id = auth.uid()` E `membro_apto()`, sem excecao para o titular, sem acesso de `anon` e `job_*`): `instrumento`, `operacao`, `preco_manual`, `importacao`, `mapeamento_csv`. Valores em `numeric` com `CHECK` de faixa (NaN rejeitado). Referencias publicas de mercado (so leitura para membro apto): `serie_indice` (CDI, Selic, IPCA) e `feriado` (2024-2027, a conferir contra a ANBIMA).
+- RPCs (todas `security invoker`, `search_path` vazio): `registrar_operacao`, `importar_operacoes` (previa e confirmacao, idempotente por `hash_linha`), `desfazer_importacao`, `posicoes_carteira`, `resumo_carteira`, `valor_renda_fixa`.
+- Curva da renda fixa em SQL (`private.fator_renda_fixa`, `private.dias_uteis`): pos-fixado (CDI/Selic), prefixado e IPCA + taxa, sempre rotulada "estimativa bruta". Oraculo independente em Python: `py -I scripts/oraculo-renda-fixa.py`.
+- Codigos de erro proprios: `RA001` reautenticacao, `RB001` saldo, `RB002` linha/regra invalida, `RB003` lote fora dos limites, `RB004` lote nao encontrado.
+- `excluir_minha_conta()` remove a carteira inteira por cascata (`membro` -> tabelas com `membro_id`); o pgTAP `08_exclusao_carteira` enumera as tabelas com `membro_id` e falha se surgir uma nova sem a cascata.
+- Reversao local: `supabase/rollback/20261107140000_carteira_m1_down.sql` (apaga as tabelas da carteira e volta a janela a 300 s).
 
 ## CI e segredos (T-0004 follow-up)
 

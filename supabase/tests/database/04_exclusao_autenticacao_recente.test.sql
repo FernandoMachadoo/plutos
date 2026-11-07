@@ -1,7 +1,7 @@
 -- pgTAP: F-04 - excluir_minha_conta() exige autenticacao recente (iat e amr[].timestamp
--- dentro de 300 s) e registra evento SEM dados pessoais; a trilha e inacessivel pela API.
+-- dentro de 120 s) e registra evento SEM dados pessoais; a trilha e inacessivel pela API.
 begin;
-select plan(22);
+select plan(25);
 
 -- iat e amr[].timestamp independentes (idades em segundos; NULL omite o claim).
 create function pg_temp.claims2(p_sub uuid, p_idade_iat int, p_idade_login int) returns text language sql as $$
@@ -104,10 +104,24 @@ set local request.jwt.claims = '{"role":"authenticated"}';
 select throws_ok($$select public.excluir_minha_conta()$$, '28000', 'nao autenticado', 'sem sub: nao autenticado (28000)');
 reset role;
 
--- 16 dentro da janela (250 s) ainda vale
-do $$ begin perform set_config('request.jwt.claims', pg_temp.claims2('a3000000-0000-0000-0000-000000000003', 250, 250), true); end $$;
+-- 16 CA1: a janela e de 120 s. 130 s e 250 s (antes aceitos na janela de 300 s) agora sao recusados
+do $$ begin perform set_config('request.jwt.claims', pg_temp.claims2('a2000000-0000-0000-0000-000000000002', 130, 130), true); end $$;
 set local role authenticated;
-select lives_ok($$select public.excluir_minha_conta()$$, 'F-04: login de 250 s atras (dentro da janela de 300 s) exclui');
+select throws_ok($$select public.excluir_minha_conta()$$, 'RA001', null, 'CA1: login de 130 s atras (fora da janela de 120 s) e recusado');
+reset role;
+do $$ begin perform set_config('request.jwt.claims', pg_temp.claims2('a2000000-0000-0000-0000-000000000002', 250, 250), true); end $$;
+set local role authenticated;
+select throws_ok($$select public.excluir_minha_conta()$$, 'RA001', null, 'CA1: login de 250 s atras (valido na janela antiga de 300 s) e recusado');
+reset role;
+-- iat dentro e login fora (e o inverso) continuam recusados na nova janela
+do $$ begin perform set_config('request.jwt.claims', pg_temp.claims2('a2000000-0000-0000-0000-000000000002', 10, 130), true); end $$;
+set local role authenticated;
+select throws_ok($$select public.excluir_minha_conta()$$, 'RA001', null, 'CA1: iat de 10 s com login de 130 s e recusado');
+reset role;
+-- 100 s: dentro da janela de 120 s ainda vale
+do $$ begin perform set_config('request.jwt.claims', pg_temp.claims2('a3000000-0000-0000-0000-000000000003', 100, 100), true); end $$;
+set local role authenticated;
+select lives_ok($$select public.excluir_minha_conta()$$, 'CA1: login de 100 s atras (dentro da janela de 120 s) exclui');
 reset role;
 
 -- 17 recusa por unico titular nao gera evento (token recente)

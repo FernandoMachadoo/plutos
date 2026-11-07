@@ -166,8 +166,9 @@ select is(
     where n.nspname = 'public'
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
       and has_function_privilege('authenticated', p.oid, 'EXECUTE')),
-  array['excluir_minha_conta', 'meu_estado'],
-  'R-01: authenticated executa em public somente a lista explicita (excluir_minha_conta, meu_estado)');
+  array['desfazer_importacao', 'excluir_minha_conta', 'importar_operacoes', 'meu_estado', 'posicoes_carteira',
+        'registrar_operacao', 'resumo_carteira', 'valor_renda_fixa'],
+  'R-01: authenticated executa em public somente a lista explicita (RPCs de conta e de carteira)');
 
 -- 16 job_* sem EXECUTE em funcoes de public/private
 select is(
@@ -297,8 +298,9 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private' and p.proname not like 'zz\_%'
       and has_function_privilege('authenticated', p.oid, 'EXECUTE')),
-  array['membro_apto', 'membro_ativo', 'versao_termo_vigente'],
-  'F-04/R-05: authenticated executa em private somente a lista explicita (membro_apto, membro_ativo, versao_termo_vigente)');
+  array['cnpj_valido', 'dias_uteis', 'fator_renda_fixa', 'inserir_linha_operacao', 'membro_apto', 'membro_ativo',
+        'saldo_negativo', 'versao_termo_vigente'],
+  'F-04/R-05/M1: authenticated executa em private somente a lista explicita (auxiliares puros e de carteira; nunca gatilhos nem autenticacao_recente)');
 
 -- ---------------------------------------------------------------------------
 -- R-08: ADMIN OPTION, heranca e ACL padrao dos papeis de jobs
