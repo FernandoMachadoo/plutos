@@ -30,10 +30,18 @@ export function CabecalhoInstrumento({ instrumento }: { instrumento: Instrumento
   );
 }
 
-export function TabelaLancamentos({ operacoes, codigo }: { operacoes: readonly Operacao[]; codigo: string }) {
+export function TabelaLancamentos({ operacoes, codigo, total }: { operacoes: readonly Operacao[]; codigo: string; total?: number }) {
   if (operacoes.length === 0) return <p>Nenhum lançamento neste ativo.</p>;
+  const cortada = total !== undefined && total > operacoes.length;
   return (
-    <div className="overflow-x-auto">
+    <>
+      {cortada ? (
+        <Mensagem tipo="info">
+          Mostrando os {operacoes.length} lançamentos mais antigos de {total}. Os mais recentes não aparecem nesta lista, mas entram no cálculo da posição.
+        </Mensagem>
+      ) : null}
+      {/* `relative`: o conteudo sr-only (absoluto) fica contido na area de rolagem e nao estende a pagina (WCAG 1.4.10). */}
+      <div className="relative overflow-x-auto">
       <table className="w-full border-collapse text-left">
         <caption className="sr-only">Lançamentos de {codigo}, do mais antigo para o mais recente</caption>
         <thead>
@@ -63,7 +71,7 @@ export function TabelaLancamentos({ operacoes, codigo }: { operacoes: readonly O
                   acao={apagarLancamentoAcao}
                   id={o.id}
                   rotulo="Apagar"
-                  nomeAcessivel={`Apagar lançamento de ${ROTULO_TIPO[o.tipo].toLowerCase()} de ${formatarData(o.data_operacao)}`}
+                  contexto={`lançamento de ${ROTULO_TIPO[o.tipo].toLowerCase()} de ${formatarData(o.data_operacao)}`}
                   pergunta="Apagar este lançamento? Não é possível desfazer; para corrigir, apague e lance de novo."
                 />
               </td>
@@ -71,7 +79,8 @@ export function TabelaLancamentos({ operacoes, codigo }: { operacoes: readonly O
           ))}
         </tbody>
       </table>
-    </div>
+      </div>
+    </>
   );
 }
 

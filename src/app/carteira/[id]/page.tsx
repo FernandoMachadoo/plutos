@@ -30,7 +30,7 @@ export default async function PaginaDetalhe({ params }: { params: Promise<{ id: 
       </Pagina>
     );
   }
-  const { instrumento, operacoes, precos, posicao } = r.detalhe;
+  const { instrumento, operacoes, totalOperacoes, precos, posicao } = r.detalhe;
   const rf = ehRendaFixa(instrumento.classe);
 
   let atual = null;
@@ -77,7 +77,7 @@ export default async function PaginaDetalhe({ params }: { params: Promise<{ id: 
 
       <section aria-labelledby="titulo-lanc" className="flex flex-col gap-3">
         <h2 id="titulo-lanc" className="text-lg font-semibold">Lançamentos</h2>
-        <TabelaLancamentos operacoes={operacoes} codigo={instrumento.codigo} />
+        <TabelaLancamentos operacoes={operacoes} codigo={instrumento.codigo} total={totalOperacoes} />
       </section>
 
       <section aria-labelledby="titulo-excluir" className="flex max-w-xl flex-col gap-3 border-t border-border pt-6">
@@ -86,7 +86,7 @@ export default async function PaginaDetalhe({ params }: { params: Promise<{ id: 
           acao={apagarPosicaoAcao}
           id={instrumento.id}
           rotulo="Excluir ativo da carteira"
-          nomeAcessivel={`Excluir ${instrumento.codigo} da carteira`}
+          contexto={instrumento.codigo}
           rotuloConfirmar="Excluir"
           pergunta={`Excluir ${instrumento.codigo} da carteira? Os lançamentos e os preços deste ativo serão apagados. Não é possível desfazer.`}
         />

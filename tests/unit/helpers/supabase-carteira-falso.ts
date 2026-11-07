@@ -5,6 +5,8 @@ type Erro = { code?: string; message?: string; details?: string | null } | null;
 export interface Resposta {
   data?: unknown;
   error?: Erro;
+  /** Total devolvido quando a consulta pede `count`. */
+  count?: number | null;
 }
 
 export interface ConsultaTabela {
@@ -71,7 +73,7 @@ export function criarSupabaseCarteiraFalso(config: ConfigCarteiraFalso = {}) {
         consultas.push({ ...consulta, filtros: [...consulta.filtros] });
         const h = config.tabelas?.[tabela]?.[consulta.op];
         const r = typeof h === "function" ? h(consulta) : h;
-        return Promise.resolve({ data: r?.data ?? null, error: r?.error ?? null }).then(ok, falha);
+        return Promise.resolve({ data: r?.data ?? null, error: r?.error ?? null, count: r?.count ?? null }).then(ok, falha);
       },
     };
     return cadeia;

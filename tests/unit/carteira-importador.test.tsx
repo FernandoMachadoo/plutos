@@ -2,6 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ImportadorCsv, type AcoesImportacao } from "@/components/carteira/importador-csv";
 import type { Previa, ResultadoAnalise, ResultadoPrevia } from "@/modules/carteira/importacao";
@@ -98,7 +99,7 @@ describe("ImportadorCsv", () => {
     const dados = vi.mocked(acoes.confirmar).mock.calls[0]?.[0];
     expect(JSON.parse(String(dados?.get("excluidas")))).toEqual([3]);
     expect(screen.getByRole("link", { name: "Ver carteira" })).toHaveAttribute("href", "/carteira");
-    expect(screen.getByRole("button", { name: "Desfazer esta importação" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Desfazer importação" })).toBeInTheDocument();
   });
 
   it("'deixar todas as linhas com erro de fora' libera a confirmacao", async () => {
@@ -161,6 +162,64 @@ describe("ImportadorCsv", () => {
     const dados = vi.mocked(acoes.previa).mock.calls[0]?.[0];
     expect(dados?.get("salvar_mapeamento")).toBe("1");
     expect(JSON.parse(String(dados?.get("mapeamento")))).toEqual({ data: "dia", tipo: "papel", classe: "papel", codigo: "papel" });
+  });
+
+  it("D-04: concordancia do aviso de erros no singular e no plural", async () => {
+    const usuario = userEvent.setup();
+    const duasComErro = previa({
+      linhas: [
+        { numero: 2, situacao: "erro", mensagens: [{ mensagem: "Preencha." }] },
+        { numero: 3, situacao: "erro", mensagens: [{ mensagem: "Preencha." }] },
+        { numero: 4, situacao: "pronta", resumo: { data: "2026-01-02", tipo: "compra", classe: "acao", codigo: "PETR4" }, mensagens: [] },
+      ],
+      contagem: { lidas: 3, prontas: 1, comErro: 2, ignoradas: 0 },
+    });
+    montar({ previa: vi.fn(async () => ({ ok: true as const, ...duasComErro })) });
+    await usuario.upload(screen.getByLabelText("Arquivo CSV"), csv());
+    await usuario.click(screen.getByRole("button", { name: "Ler arquivo" }));
+    expect(await screen.findByText(/2 linhas com erro precisam ser corrigidas no arquivo/)).toBeInTheDocument();
+    await usuario.click(screen.getByRole("checkbox", { name: "Deixar a linha 2 de fora" }));
+    expect(screen.getByText(/1 linha com erro precisa ser corrigida no arquivo/)).toBeInTheDocument();
+  });
+
+  it("D-03: a tabela da previa tem conteiner de rolagem 'relative'", async () => {
+    const usuario = userEvent.setup();
+    montar();
+    await usuario.upload(screen.getByLabelText("Arquivo CSV"), csv());
+    await usuario.click(screen.getByRole("button", { name: "Ler arquivo" }));
+    const tabela = await screen.findByRole("table", { name: "Prévia das linhas do arquivo" });
+    expect(tabela.parentElement).toHaveClass("overflow-auto", "relative");
+  });
+
+  it("D-06: antes da hidratacao o campo de arquivo e o botao ficam desabilitados; depois, habilitados", () => {
+    const acoes: AcoesImportacao = {
+      analisar: vi.fn(async () => analiseOk()),
+      previa: vi.fn(async () => ({ ok: true as const, ...previa() })),
+      confirmar: vi.fn(async () => ({ ok: true as const, ...previa() })),
+      desfazer: vi.fn(async () => ({ ok: true })),
+    };
+    // HTML do servidor (e da hidratacao): o usuario ainda nao consegue escolher o arquivo, entao nada se perde.
+    const html = renderToString(<ImportadorCsv acoes={acoes} />);
+    document.body.innerHTML = html;
+    expect(screen.getByLabelText("Arquivo CSV")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Ler arquivo" })).toBeDisabled();
+    cleanup();
+    document.body.innerHTML = "";
+
+    // Renderizado no navegador (ja hidratado): habilitados.
+    render(<ImportadorCsv acoes={acoes} />);
+    expect(screen.getByLabelText("Arquivo CSV")).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Ler arquivo" })).toBeEnabled();
+  });
+
+  it("D-02: 'Desfazer importacao' tem nome acessivel igual ao texto visivel", async () => {
+    const usuario = userEvent.setup();
+    montar({ previa: vi.fn(async () => ({ ok: true as const, ...previa({ linhas: [previa().linhas[0]!], contagem: { lidas: 1, prontas: 1, comErro: 0, ignoradas: 0 } }) })) });
+    await usuario.upload(screen.getByLabelText("Arquivo CSV"), csv());
+    await usuario.click(screen.getByRole("button", { name: "Ler arquivo" }));
+    await usuario.click(await screen.findByRole("button", { name: "Salvar 1 lançamento" }));
+    await screen.findByRole("status");
+    expect(screen.getByRole("button", { name: "Desfazer importação" })).toBeInTheDocument();
   });
 
   it("erro de leitura do arquivo e anunciado", async () => {

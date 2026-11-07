@@ -201,6 +201,29 @@ describe("leituras", () => {
     expect(await lerDetalhe(f.cliente, ID)).toEqual({ ok: false, motivo: "nao-encontrado" });
   });
 
+  it("SEC-008: lerDetalhe pede o total exato e devolve totalOperacoes quando o servidor corta a lista", async () => {
+    const instrumento = { id: ID, classe: "acao", codigo: "PETR4", nome: null, emissor: null, indexador: null, percentual_indexador_pct: null, taxa_aa_pct: null, vencimento: null };
+    const op = { id: ID2, tipo: "compra", data_operacao: "2026-01-02", quantidade: 1, preco_unitario: 1, valor: null, taxas: 0, corretora: null, origem: "manual", importacao_id: null };
+    const f = criarSupabaseCarteiraFalso({
+      rpc: { posicoes_carteira: () => ({ data: [] }) },
+      tabelas: {
+        instrumento: { select: { data: instrumento } },
+        operacao: { select: { data: [op], count: 1500 } },
+        preco_manual: { select: { data: [] } },
+      },
+    });
+    const r = await lerDetalhe(f.cliente, ID);
+    expect(r.ok && r.detalhe.operacoes.length).toBe(1);
+    expect(r.ok && r.detalhe.totalOperacoes).toBe(1500);
+
+    const sem = criarSupabaseCarteiraFalso({
+      rpc: { posicoes_carteira: () => ({ data: [] }) },
+      tabelas: { instrumento: { select: { data: instrumento } }, operacao: { select: { data: [op] } }, preco_manual: { select: { data: [] } } },
+    });
+    const r2 = await lerDetalhe(sem.cliente, ID);
+    expect(r2.ok && r2.detalhe.totalOperacoes).toBe(1);
+  });
+
   it("lerValorRendaFixa devolve a primeira linha ou null", async () => {
     const linha = { valor_bruto: 10027.53, principal_liquido: 10000, data_calculo: "2026-03-09", vencido: false, estimativa: false, dados_ate: "2026-03-09", indexador: "cdi", percentual_indexador_pct: 110, taxa_aa_pct: null, vencimento: "2028-01-01" };
     const f = criarSupabaseCarteiraFalso({ rpc: { valor_renda_fixa: () => ({ data: [linha] }) } });

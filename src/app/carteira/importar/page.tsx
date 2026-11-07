@@ -38,7 +38,7 @@ export default async function PaginaImportar() {
                   acao={desfazerImportacaoAcao}
                   id={i.id}
                   rotulo="Desfazer"
-                  nomeAcessivel={`Desfazer a importação de ${formatarData(i.criado_em)}`}
+                  contexto={`importação de ${formatarData(i.criado_em)}`}
                   rotuloConfirmar="Desfazer"
                   pergunta="Desfazer esta importação? Os lançamentos deste arquivo serão apagados."
                 />

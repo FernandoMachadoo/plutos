@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState, useTransition } from "react";
+import { useId, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { LIMITE_BYTES } from "@/domain/carteira/csv";
 import { formatarData, formatarMoeda, formatarPrecoUnitario, formatarQuantidade } from "@/domain/carteira/formato";
 import { COLUNAS_MODELO, COLUNAS_OBRIGATORIAS, DESCRICAO_COLUNA, type ColunaModelo, type Mapeamento } from "@/domain/carteira/importacao";
@@ -42,6 +42,12 @@ function montarDados(arquivo: File, mapeamento: Mapeamento, extra: Record<string
 const ROTULO_TIPO: Record<string, string> = { compra: "Compra", venda: "Venda", aplicacao: "Aplicação", resgate: "Resgate" };
 const ROTULO_SITUACAO = { pronta: "Pronta", erro: "Erro", ignorada: "Ignorada" } as const;
 
+const semAssinatura = () => () => {};
+/** false no servidor e na hidratacao; true depois que o React assumiu a pagina (sem efeito nem estado extra). */
+function useHidratado(): boolean {
+  return useSyncExternalStore(semAssinatura, () => true, () => false);
+}
+
 /**
  * Importacao de CSV (H-06/H-07): arquivo -> (mapeamento) -> previa -> confirmacao -> resultado.
  * O arquivo fica so na memoria do navegador e e reenviado a cada passo; o servidor o processa e descarta.
@@ -58,6 +64,8 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
   const [pendente, iniciar] = useTransition();
   const entrada = useRef<HTMLInputElement>(null);
   const idErro = useId();
+  // Antes da hidratacao o evento de troca do input se perderia (D-06): o campo e o botao ficam desabilitados ate la.
+  const hidratado = useHidratado();
 
   const passo = etapa === "mapear" ? "arquivo" : etapa;
 
@@ -154,7 +162,7 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
   const aImportar = previa ? previa.linhas.filter((l) => l.situacao === "pronta" && !fora.has(l.numero)).length : 0;
 
   return (
-    <div className="flex max-w-5xl flex-col gap-6">
+    <div className="flex max-w-5xl flex-col gap-6" data-hidratado={hidratado}>
       <ol className="flex flex-wrap gap-x-6 gap-y-1" aria-label="Etapas da importação">
         {ETAPAS.map((e, i) => (
           <li key={e.id} aria-current={passo === e.id ? "step" : undefined} className={passo === e.id ? "font-semibold" : "text-fg-muted"}>
@@ -189,13 +197,14 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
               type="file"
               accept=".csv,.txt,text/csv"
               onChange={aoEscolher}
+              disabled={!hidratado}
               aria-describedby={erro ? idErro : undefined}
               className="min-h-11 w-full rounded-md border border-border-strong bg-surface p-2 text-base focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
             />
           </div>
           {etapa === "arquivo" ? (
             <div>
-              <Botao onClick={lerArquivo} disabled={pendente} aria-disabled={pendente}>
+              <Botao onClick={lerArquivo} disabled={pendente || !hidratado} aria-disabled={pendente || !hidratado}>
                 {pendente ? "Lendo…" : "Ler arquivo"}
               </Botao>
             </div>
@@ -269,7 +278,7 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
             ) : null}
             {errosPendentes > 0 ? (
               <p className="text-destructive">
-                {errosPendentes} {errosPendentes === 1 ? "linha com erro precisa" : "linhas com erro precisam"} ser corrigida no arquivo (e o arquivo enviado de novo) ou deixada de fora.
+                {errosPendentes} {errosPendentes === 1 ? "linha com erro precisa ser corrigida" : "linhas com erro precisam ser corrigidas"} no arquivo (e o arquivo enviado de novo) ou deixada de fora.
               </p>
             ) : null}
           </div>
@@ -287,7 +296,7 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
             ) : null}
           </div>
 
-          <div className="max-h-[32rem] overflow-auto">
+          <div className="relative max-h-[32rem] overflow-auto">
             <table className="w-full border-collapse text-left">
               <caption className="sr-only">Prévia das linhas do arquivo</caption>
               <thead className="sticky top-0 bg-background">
@@ -374,7 +383,6 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
                 acao={acoes.desfazer}
                 id={previa.importacaoId}
                 rotulo="Desfazer importação"
-                nomeAcessivel="Desfazer esta importação"
                 rotuloConfirmar="Desfazer"
                 pergunta="Desfazer esta importação? Os lançamentos deste arquivo serão apagados."
               />

@@ -12,14 +12,15 @@ export function ConfirmarExclusao({
   acao,
   id,
   rotulo,
-  nomeAcessivel,
+  contexto,
   pergunta,
   rotuloConfirmar = "Apagar",
 }: {
   acao: Acao;
   id: string;
   rotulo: string;
-  nomeAcessivel: string;
+  /** Distingue botoes iguais na pagina. O nome acessivel e sempre "<rotulo>: <contexto>" (WCAG 2.5.3). */
+  contexto?: string;
   pergunta: string;
   rotuloConfirmar?: string;
 }) {
@@ -32,7 +33,7 @@ export function ConfirmarExclusao({
   if (!aberto) {
     return (
       <div className="flex flex-col gap-1">
-        <Botao variante="destrutivo" onClick={() => setAberto(true)} aria-label={nomeAcessivel}>
+        <Botao variante="destrutivo" onClick={() => setAberto(true)} aria-label={contexto ? `${rotulo}: ${contexto}` : undefined}>
           {rotulo}
         </Botao>
         {estado?.erro ? <Mensagem tipo="erro">{estado.erro}</Mensagem> : null}

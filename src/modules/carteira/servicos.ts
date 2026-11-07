@@ -59,6 +59,8 @@ export async function lerPainel(supabase: SupabaseClient): Promise<ResultadoPain
 export interface Detalhe {
   instrumento: Instrumento;
   operacoes: Operacao[];
+  /** Total no banco; maior que operacoes.length quando a lista foi cortada pelo limite de linhas do servidor. */
+  totalOperacoes: number;
   precos: PrecoManual[];
   posicao: Posicao | null;
 }
@@ -75,7 +77,8 @@ export async function lerDetalhe(supabase: SupabaseClient, id: string): Promise<
       .maybeSingle(),
     supabase
       .from("operacao")
-      .select("id,tipo,data_operacao,quantidade,preco_unitario,valor,taxas,corretora,origem,importacao_id")
+      // count exato: o PostgREST corta em max_rows (1000) sem avisar; o total permite avisar o membro (SEC-008).
+      .select("id,tipo,data_operacao,quantidade,preco_unitario,valor,taxas,corretora,origem,importacao_id", { count: "exact" })
       .eq("instrumento_id", id)
       .order("data_operacao", { ascending: true })
       .order("criado_em", { ascending: true }),
@@ -94,6 +97,7 @@ export async function lerDetalhe(supabase: SupabaseClient, id: string): Promise<
     detalhe: {
       instrumento: instrumento.data,
       operacoes: operacoes.data,
+      totalOperacoes: Math.max(o.count ?? 0, operacoes.data.length),
       precos: precos.data,
       posicao: posicoes.data.find((x) => x.instrumento_id === id) ?? null,
     },

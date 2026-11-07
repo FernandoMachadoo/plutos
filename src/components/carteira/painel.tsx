@@ -243,7 +243,7 @@ export function TabelaPosicoes({
       </div>
 
       {/* Telas largas: tabela com cabecalhos e ordenacao. */}
-      <div className="hidden overflow-x-auto sm:block">
+      <div className="relative hidden overflow-x-auto sm:block">
         <table className="w-full border-collapse text-left">
           <caption className="sr-only">Posições da carteira, agrupadas por tipo de ativo</caption>
           <thead>

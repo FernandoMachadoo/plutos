@@ -184,9 +184,9 @@ describe("FormPrecoManual e ConfirmarExclusao", () => {
   it("apagar exige confirmacao e envia o id", async () => {
     const usuario = userEvent.setup();
     const acao = vi.fn<(a: EstadoCarteira, d: FormData) => Promise<EstadoCarteira>>(async () => ({ ok: false, erro: "Este lançamento sustenta vendas posteriores. Apague as vendas antes e tente de novo." }));
-    render(<ConfirmarExclusao acao={acao} id={ID} rotulo="Apagar" nomeAcessivel="Apagar lançamento de compra de 02/01/2026" pergunta="Apagar este lançamento?" />);
+    render(<ConfirmarExclusao acao={acao} id={ID} rotulo="Apagar" contexto="lançamento de compra de 02/01/2026" pergunta="Apagar este lançamento?" />);
     expect(acao).not.toHaveBeenCalled();
-    await usuario.click(screen.getByRole("button", { name: "Apagar lançamento de compra de 02/01/2026" }));
+    await usuario.click(screen.getByRole("button", { name: "Apagar: lançamento de compra de 02/01/2026" }));
     expect(screen.getByText("Apagar este lançamento?")).toBeInTheDocument();
     await usuario.click(screen.getByRole("button", { name: "Apagar" }));
     expect(acao.mock.calls[0]?.[1].get("id")).toBe(ID);
@@ -229,7 +229,61 @@ describe("Detalhe: lancamentos e renda fixa (H-10)", () => {
     const op = operacaoSchema.parse({ id: ID, tipo: "compra", data_operacao: "2026-01-02", quantidade: 100, preco_unitario: 10, valor: null, taxas: 4.9, corretora: null, origem: "csv", importacao_id: null });
     render(<TabelaLancamentos operacoes={[op]} codigo="PETR4" />);
     expect(screen.getByRole("table", { name: /Lançamentos de PETR4/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Apagar lançamento de compra de 02/01/2026" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Apagar: lançamento de compra de 02/01/2026" })).toBeInTheDocument();
     expect(screen.getByText("Planilha")).toBeInTheDocument();
+  });
+
+  it("D-03: o conteiner de rolagem da tabela e 'relative', para o texto sr-only nao estender a pagina", () => {
+    const op = operacaoSchema.parse({ id: ID, tipo: "compra", data_operacao: "2026-01-02", quantidade: 100, preco_unitario: 10, valor: null, taxas: 0, corretora: null, origem: "manual", importacao_id: null });
+    render(<TabelaLancamentos operacoes={[op]} codigo="PETR4" />);
+    const rolagem = screen.getByRole("table", { name: /Lançamentos de PETR4/ }).parentElement;
+    expect(rolagem).toHaveClass("overflow-x-auto", "relative");
+  });
+
+  it("D-03: toda tabela com rolagem tem 'relative' (posicoes do painel e previa do importador)", () => {
+    render(<TabelaPosicoes posicoes={[posicao()]} resumo={[resumo({ classe: "acao", total: false, valor_atual: 1800 }), resumo({ valor_atual: 1800 })]} ordem="valor" dir="desc" />);
+    const rolagem = screen.getByRole("table", { name: /Posições da carteira/ }).parentElement;
+    expect(rolagem).toHaveClass("overflow-x-auto", "relative");
+  });
+
+  it("SEC-008: avisa quando a lista foi cortada pelo limite do servidor; sem aviso quando completa", () => {
+    const op = operacaoSchema.parse({ id: ID, tipo: "compra", data_operacao: "2026-01-02", quantidade: 100, preco_unitario: 10, valor: null, taxas: 0, corretora: null, origem: "manual", importacao_id: null });
+    const { rerender } = render(<TabelaLancamentos operacoes={[op]} codigo="PETR4" total={1500} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Mostrando os 1 lançamentos mais antigos de 1500");
+    rerender(<TabelaLancamentos operacoes={[op]} codigo="PETR4" total={1} />);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});
+
+describe("D-02: o nome acessivel dos botoes e links contem o texto visivel (WCAG 2.5.3)", () => {
+  const visivelNoNome = (el: HTMLElement) => {
+    const nome = (el.getAttribute("aria-label") ?? "").toLowerCase();
+    const texto = (el.textContent ?? "").replace(/[▲▼]/g, "").trim().toLowerCase();
+    return nome === "" || nome.includes(texto);
+  };
+
+  it("excluir ativo: 'Excluir ativo da carteira: PETR4'", () => {
+    render(<ConfirmarExclusao acao={acaoNula} id={ID} rotulo="Excluir ativo da carteira" contexto="PETR4" pergunta="?" />);
+    const botao = screen.getByRole("button", { name: "Excluir ativo da carteira: PETR4" });
+    expect(botao).toHaveTextContent("Excluir ativo da carteira");
+    expect(visivelNoNome(botao)).toBe(true);
+  });
+
+  it("sem contexto o botao usa so o texto visivel (sem aria-label)", () => {
+    render(<ConfirmarExclusao acao={acaoNula} id={ID} rotulo="Desfazer importação" pergunta="?" />);
+    expect(screen.getByRole("button", { name: "Desfazer importação" })).not.toHaveAttribute("aria-label");
+  });
+
+  it("botoes de lancamento, links de ordenacao e de detalhe do painel", () => {
+    const op = operacaoSchema.parse({ id: ID, tipo: "venda", data_operacao: "2026-01-02", quantidade: 1, preco_unitario: 1, valor: null, taxas: 0, corretora: null, origem: "manual", importacao_id: null });
+    render(
+      <>
+        <TabelaLancamentos operacoes={[op]} codigo="PETR4" />
+        <TabelaPosicoes posicoes={[posicao()]} resumo={[resumo({ classe: "acao", total: false, valor_atual: 1800 }), resumo({ valor_atual: 1800 })]} ordem="valor" dir="desc" />
+      </>,
+    );
+    const comRotulo = [...screen.getAllByRole("button"), ...screen.getAllByRole("link")].filter((el) => el.hasAttribute("aria-label"));
+    expect(comRotulo.length).toBeGreaterThanOrEqual(4);
+    for (const el of comRotulo) expect(visivelNoNome(el), el.outerHTML).toBe(true);
   });
 });
