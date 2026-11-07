@@ -18,3 +18,7 @@ supabase/.temp/
 npm-debug.log*
 
 AGENTS.md
+
+# Playwright
+test-results/
+playwright-report/
