@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { opcoesCookieSessao } from "@/lib/cookies";
 import { lerAmbientePublico } from "@/lib/env";
 
 /**
@@ -19,7 +20,7 @@ export async function proxy(request: NextRequest) {
       setAll(lista, cabecalhos) {
         for (const { name, value } of lista) request.cookies.set(name, value);
         resposta = NextResponse.next({ request });
-        for (const { name, value, options } of lista) resposta.cookies.set(name, value, options);
+        for (const { name, value, options } of lista) resposta.cookies.set(name, value, opcoesCookieSessao(options));
         for (const [chave, valor] of Object.entries(cabecalhos)) resposta.headers.set(chave, valor);
       },
     },
