@@ -26,6 +26,8 @@ export const MSG_CARTEIRA = {
   arquivoIlegivel: "Não foi possível ler o arquivo. Confira se é um CSV e tente de novo.",
   arquivoGrande: "O arquivo passa de 1 MB. Envie um período menor.",
   linhasDemais: "O arquivo passa de 2.000 linhas. Divida em arquivos menores.",
+  colunasDemais: "O arquivo tem colunas demais (o limite é 50). Use o modelo de planilha ou remova as colunas que não são do PLUTOS.",
+  importacoesDemais: "Muitas importações em pouco tempo. Aguarde um minuto e tente de novo.",
   semNovas: "Nenhuma linha nova para importar.",
   salvo: "Lançamento salvo.",
   precoSalvo: "Preço salvo.",

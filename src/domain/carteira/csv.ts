@@ -2,6 +2,17 @@
 
 export const LIMITE_BYTES = 1024 * 1024; // 1 MB
 export const LIMITE_LINHAS = 2000;
+/** Colunas do cabecalho (sem contar as vazias do fim, comuns em planilhas exportadas). O modelo tem 16. */
+export const LIMITE_COLUNAS = 50;
+/** Tamanho maximo de um nome de coluna devolvido ao navegador. */
+export const LIMITE_NOME_COLUNA = 80;
+
+/** Remove as celulas vazias do fim (";;;;" que o Excel acrescenta). */
+export function semVaziasNoFim(celulas: readonly string[]): string[] {
+  let fim = celulas.length;
+  while (fim > 0 && (celulas[fim - 1] ?? "").trim() === "") fim--;
+  return celulas.slice(0, fim);
+}
 
 export type Separador = ";" | ",";
 export type Codificacao = "utf-8" | "windows-1252";

@@ -1,5 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { LIMITE_BYTES, LIMITE_LINHAS, decodificarArquivo, detectarSeparador, parsearCsv, type Registro, type Separador } from "@/domain/carteira/csv";
+import {
+  LIMITE_BYTES,
+  LIMITE_COLUNAS,
+  LIMITE_LINHAS,
+  LIMITE_NOME_COLUNA,
+  decodificarArquivo,
+  detectarSeparador,
+  parsearCsv,
+  semVaziasNoFim,
+  type Registro,
+  type Separador,
+} from "@/domain/carteira/csv";
 import {
   COLUNAS_MODELO,
   TIPOS_NAO_SUPORTADOS,
@@ -104,7 +115,10 @@ async function ler(bytes: Uint8Array, nome: string): Promise<{ ok: true; lido: L
   const comConteudo = dados.filter((r) => !eBranca(r) && !eComentario(r)).length;
   if (comConteudo === 0) return { ok: false, erro: MSG_CARTEIRA.nadaEncontrado };
   if (comConteudo > LIMITE_LINHAS) return { ok: false, erro: MSG_CARTEIRA.linhasDemais };
-  const colunas = lerColunas(cabecalho.celulas);
+  const celulasCabecalho = semVaziasNoFim(cabecalho.celulas);
+  if (celulasCabecalho.length > LIMITE_COLUNAS) return { ok: false, erro: MSG_CARTEIRA.colunasDemais };
+  // Nomes truncados antes de normalizar: um cabecalho gigante nao vira resposta gigante.
+  const colunas = lerColunas(celulasCabecalho.map((c) => c.slice(0, LIMITE_NOME_COLUNA)));
   return { ok: true, lido: { colunas, dados, codificacao: dec.codificacao, separador, layout: await hashLayout(colunas) } };
 }
 

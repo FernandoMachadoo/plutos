@@ -8,6 +8,7 @@ import { exigirRota } from "@/server/sessao";
 import { criarClienteServidor } from "@/server/supabase";
 import { MSG } from "@/modules/identidade/mensagens";
 import { analisarArquivo, gerarPrevia, validarArquivo, type ResultadoAnalise, type ResultadoPrevia } from "./importacao";
+import { consumirImportacao } from "./limite-importacao";
 import { MSG_CARTEIRA } from "./mensagens";
 import {
   apagarLancamento,
@@ -124,6 +125,8 @@ export async function analisarArquivoAcao(dados: FormData): Promise<ResultadoAna
 
 async function executarPrevia(dados: FormData, confirmar: boolean): Promise<ResultadoPrevia> {
   const { supabase, userId } = await contexto();
+  const recusaLimite = consumirImportacao(userId);
+  if (recusaLimite) return { ok: false, erro: recusaLimite };
   const arq = await lerArquivo(dados);
   if (!arq.ok) return arq;
   const mapeamento = mapeamentoJson.safeParse(json(dados.get("mapeamento")));

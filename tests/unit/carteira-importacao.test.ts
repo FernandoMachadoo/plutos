@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LIMITE_BYTES } from "@/domain/carteira/csv";
+import { LIMITE_BYTES, LIMITE_COLUNAS, LIMITE_NOME_COLUNA } from "@/domain/carteira/csv";
 import { modeloCsv } from "@/domain/carteira/importacao";
 import { analisarArquivo, gerarPrevia, validarArquivo, type OpcoesPrevia } from "@/modules/carteira/importacao";
 import { MSG_CARTEIRA } from "@/modules/carteira/mensagens";
@@ -75,6 +75,40 @@ describe("analisarArquivo", () => {
     expect(await analisarArquivo(f.cliente, bytes(`${CAB}\n${linhas}`), "a.csv")).toEqual({ ok: false, erro: MSG_CARTEIRA.linhasDemais });
     const ok2000 = Array.from({ length: 2000 }, () => "2026-01-02;compra;acao;PETR4;1;1;;").join("\n");
     expect((await analisarArquivo(f.cliente, bytes(`${CAB}\n${ok2000}`), "a.csv")).ok).toBe(true);
+  });
+
+  it("SEC-002: limita as colunas do cabecalho (50), ignorando as vazias do fim", async () => {
+    const f = criarSupabaseCarteiraFalso();
+    const cabecalho = (n: number) => Array.from({ length: n }, (_, i) => `c${i}`).join(";");
+    const linhaDados = (n: number) => Array.from({ length: n }, () => "x").join(";");
+
+    const no50 = await analisarArquivo(f.cliente, bytes(`${cabecalho(LIMITE_COLUNAS)}\n${linhaDados(LIMITE_COLUNAS)}\n`), "a.csv");
+    expect(no50.ok && no50.colunas.length).toBe(50);
+    expect(await analisarArquivo(f.cliente, bytes(`${cabecalho(LIMITE_COLUNAS + 1)}\n${linhaDados(LIMITE_COLUNAS + 1)}\n`), "a.csv")).toEqual({
+      ok: false,
+      erro: MSG_CARTEIRA.colunasDemais,
+    });
+
+    // Colunas vazias no fim (sobra de exportacao do Excel) nao contam.
+    const comSobra = await analisarArquivo(f.cliente, bytes(`${cabecalho(3)}${";".repeat(200)}\n1;2;3\n`), "a.csv");
+    expect(comSobra.ok && comSobra.colunas.length).toBe(3);
+  });
+
+  it("SEC-002: 1 MB de separadores nao amplifica a resposta", async () => {
+    const f = criarSupabaseCarteiraFalso();
+    // Quase 1 MB de virgulas depois de um unico nome: a resposta tem 1 coluna, nao centenas de milhares.
+    const soVirgulas = await analisarArquivo(f.cliente, bytes(`a${",".repeat(LIMITE_BYTES - 100)}\nx\n`), "a.csv");
+    expect(soVirgulas.ok && soVirgulas.colunas.length).toBe(1);
+    // Centenas de milhares de nomes nao vazios: recusado, sem montar a lista.
+    const muitos = await analisarArquivo(f.cliente, bytes(`${"a,".repeat(LIMITE_BYTES / 2 - 10)}a\nx\n`), "a.csv");
+    expect(muitos).toEqual({ ok: false, erro: MSG_CARTEIRA.colunasDemais });
+  });
+
+  it("SEC-002: nome de coluna gigante e truncado antes de voltar ao navegador", async () => {
+    const f = criarSupabaseCarteiraFalso();
+    const r = await analisarArquivo(f.cliente, bytes(`${"n".repeat(5000)};tipo\n1;2\n`), "a.csv");
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.colunas[0]?.original.length).toBe(LIMITE_NOME_COLUNA);
   });
 
   it("aspas abertas e acusada com a linha", async () => {
