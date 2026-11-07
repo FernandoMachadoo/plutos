@@ -26,7 +26,7 @@ const previa = (extra: Partial<Previa> = {}): Previa => ({
   ],
   contagem: { lidas: 3, prontas: 1, comErro: 1, ignoradas: 1 },
   banco: { novas: 1, existentes: 0 },
-  confirmada: false, importacaoId: null, privadas: ["CPF"], ...extra,
+  confirmada: false, importacaoId: null, privadas: ["CPF"], errosGerais: [], ...extra,
 });
 
 function montar(sobrescrever: Partial<AcoesImportacao> = {}) {

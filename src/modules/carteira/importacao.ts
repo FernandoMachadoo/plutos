@@ -29,7 +29,7 @@ import {
   type Mapeamento,
 } from "@/domain/carteira/importacao";
 import { MSG } from "@/modules/identidade/mensagens";
-import { MSG_CARTEIRA, mensagemErroLinhaBanco, mensagemImportacao } from "./mensagens";
+import { CODIGO_LIMITE_IMPORTACAO, MSG_CARTEIRA, ehDeadlock, mensagemErroLinhaBanco, mensagemImportacao } from "./mensagens";
 import { resultadoImportarSchema } from "./tipos";
 import { MSG_CAMPO, criarSchemaLinha, errosDaLinha } from "./validacao";
 
@@ -74,9 +74,12 @@ export interface Previa {
   confirmada: boolean;
   importacaoId: string | null;
   privadas: string[];
+  /** Erros do lote inteiro (nao de uma linha), como o limite de lancamentos. Qualquer um bloqueia a confirmacao. */
+  errosGerais: string[];
 }
 
-export type ResultadoPrevia = ({ ok: true } & Previa) | { ok: false; erro: string; previa?: Previa };
+/** `repetir`: falha transitoria (deadlock); o mesmo pedido pode ser repetido com o mesmo arquivo. */
+export type ResultadoPrevia = ({ ok: true } & Previa) | { ok: false; erro: string; previa?: Previa; repetir?: boolean };
 
 interface Lido {
   colunas: ColunaArquivo[];
@@ -266,6 +269,7 @@ export async function gerarPrevia(
   const localErros = processadas.filter((p) => p.situacao === "erro" && !deFora.has(p.numero));
   const ignoradas = processadas.filter((p) => p.situacao === "ignorada").length + (lido.dados.length - processadas.length);
 
+  const errosGerais: string[] = [];
   const montar = (extra: Partial<Previa>): Previa => {
     const linhas: LinhaPrevia[] = processadas.map(({ numero, situacao, resumo, mensagens }) => ({ numero, situacao, resumo, mensagens }));
     return {
@@ -281,6 +285,7 @@ export async function gerarPrevia(
       confirmada: false,
       importacaoId: null,
       privadas,
+      errosGerais: [...errosGerais],
       ...extra,
     };
   };
@@ -298,13 +303,18 @@ export async function gerarPrevia(
     p_confirmar: opcoes.confirmar,
     p_ignoradas: Math.min(2000, ignoradas + deFora.size),
   });
-  if (error) return { ok: false, erro: mensagemImportacao(error), previa: montar({}) };
+  if (error) return { ok: false, erro: mensagemImportacao(error), previa: montar({}), ...(ehDeadlock(error) ? { repetir: true } : {}) };
   const analise = resultadoImportarSchema.safeParse(data);
   if (!analise.success) return { ok: false, erro: MSG.erroServidor, previa: montar({}) };
   const res = analise.data;
 
   // Erros do banco viram erro na linha correspondente (campo `linha` enviado; senao pelo indice).
   for (const e of res.erros) {
+    if (e.codigo === CODIGO_LIMITE_IMPORTACAO) {
+      const { mensagem } = mensagemErroLinhaBanco({ codigo: e.codigo, campo: null });
+      if (!errosGerais.includes(mensagem)) errosGerais.push(mensagem);
+      continue;
+    }
     const numero = e.linha !== null && e.linha !== undefined ? Number(e.linha) : prontas[e.indice - 1]?.numero;
     const alvo = processadas.find((p) => p.numero === numero);
     if (!alvo) continue;
@@ -321,6 +331,7 @@ export async function gerarPrevia(
     importacaoId: res.importacao_id,
   });
   if (opcoes.confirmar && !res.confirmada) {
+    if (errosGerais[0]) return { ok: false, erro: errosGerais[0], previa };
     return { ok: false, erro: "Nada foi salvo: o cadastro recusou parte das linhas. Veja os erros abaixo.", previa };
   }
   return { ok: true, ...previa };

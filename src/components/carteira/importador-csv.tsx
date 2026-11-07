@@ -61,6 +61,8 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
   const [fora, setFora] = useState<ReadonlySet<number>>(new Set());
   const [soProblemas, setSoProblemas] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  // Falha transitoria (deadlock): guarda como repetir o mesmo passo sem pedir o arquivo de novo.
+  const [repetir, setRepetir] = useState<(() => void) | null>(null);
   const [pendente, iniciar] = useTransition();
   const entrada = useRef<HTMLInputElement>(null);
   const idErro = useId();
@@ -95,9 +97,11 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
   }
 
   async function rodarPrevia(f: File, m: Mapeamento, salvar: boolean, excluidas: ReadonlySet<number> = new Set()) {
+    setRepetir(null);
     const r = await acoes.previa(montarDados(f, m, { salvar_mapeamento: salvar ? "1" : "0", excluidas: JSON.stringify([...excluidas]) }));
     if (!r.ok) {
       setErro(r.erro);
+      if (r.repetir) setRepetir(() => () => iniciar(() => { setErro(null); return rodarPrevia(f, m, salvar, excluidas); }));
       if (r.previa) {
         setPrevia(r.previa);
         setEtapa("revisar");
@@ -123,10 +127,12 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
   function confirmar() {
     if (!arquivo) return;
     setErro(null);
+    setRepetir(null);
     iniciar(async () => {
       const r = await acoes.confirmar(montarDados(arquivo, mapeamento, { excluidas: JSON.stringify([...fora]) }));
       if (!r.ok) {
         setErro(r.erro);
+        if (r.repetir) setRepetir(() => confirmar);
         if (r.previa) setPrevia(r.previa);
         return;
       }
@@ -155,10 +161,13 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
     setPrevia(null);
     setFora(new Set());
     setErro(null);
+    setRepetir(null);
     if (entrada.current) entrada.current.value = "";
   }
 
   const errosPendentes = previa ? previa.linhas.filter((l) => l.situacao === "erro" && !fora.has(l.numero)).length : 0;
+  const errosGerais = previa?.errosGerais ?? [];
+  const bloqueado = errosPendentes > 0 || errosGerais.length > 0;
   const aImportar = previa ? previa.linhas.filter((l) => l.situacao === "pronta" && !fora.has(l.numero)).length : 0;
 
   return (
@@ -175,6 +184,13 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
         <p id={idErro} role="alert" className="rounded-md border border-destructive bg-destructive-bg p-3 text-destructive">
           {erro}
         </p>
+      ) : null}
+      {erro && repetir ? (
+        <div>
+          <Botao variante="secundario" onClick={repetir} disabled={pendente} aria-disabled={pendente}>
+            Tentar novamente
+          </Botao>
+        </div>
       ) : null}
 
       {etapa === "arquivo" || etapa === "mapear" ? (
@@ -276,6 +292,11 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
                 Se você confirmar: {previa.banco.novas} novas, {previa.banco.existentes} já existentes. Nada foi salvo ainda.
               </p>
             ) : null}
+            {errosGerais.map((m) => (
+              <p key={m} role="alert" className="text-destructive">
+                {m}
+              </p>
+            ))}
             {errosPendentes > 0 ? (
               <p className="text-destructive">
                 {errosPendentes} {errosPendentes === 1 ? "linha com erro precisa ser corrigida" : "linhas com erro precisam ser corrigidas"} no arquivo (e o arquivo enviado de novo) ou deixada de fora.
@@ -357,7 +378,7 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
           </div>
 
           <div className="flex flex-wrap gap-3">
-            <Botao onClick={confirmar} disabled={pendente || errosPendentes > 0 || aImportar === 0} aria-disabled={pendente || errosPendentes > 0 || aImportar === 0}>
+            <Botao onClick={confirmar} disabled={pendente || bloqueado || aImportar === 0} aria-disabled={pendente || bloqueado || aImportar === 0}>
               {pendente ? "Salvando…" : `Salvar ${aImportar} ${aImportar === 1 ? "lançamento" : "lançamentos"}`}
             </Botao>
             <Botao variante="secundario" onClick={recomecar}>

@@ -32,7 +32,24 @@ export const MSG_CARTEIRA = {
   salvo: "Lançamento salvo.",
   precoSalvo: "Preço salvo.",
   apagado: "Lançamento apagado.",
+  limiteLancamentos: "Você chegou ao limite de 5.000 lançamentos. Apague lançamentos antigos ou encerrados e tente de novo.",
+  limiteRendaFixa: "Você chegou ao limite de 1.500 lançamentos de renda fixa. Apague lançamentos antigos ou encerrados e tente de novo.",
+  tenteNovamente: "O cadastro estava ocupado com outra operação sua. Tente novamente.",
+  limiteImportacao: "Com este arquivo você passaria do limite de lançamentos da sua carteira. Apague lançamentos antigos ou encerrados, ou envie menos linhas, e tente de novo.",
 } as const;
+
+/** RB005: a decisao e pelo code; o texto do banco so escolhe entre as duas frases (renda fixa x geral). */
+function mensagemLimite(erro: ErroRpc): string {
+  return /renda\s+fixa/i.test(erro.message ?? "") ? MSG_CARTEIRA.limiteRendaFixa : MSG_CARTEIRA.limiteLancamentos;
+}
+
+/** Codigo de erro por lote (nao por linha) devolvido em importar_operacoes().erros[]. */
+export const CODIGO_LIMITE_IMPORTACAO = "limite_de_lancamentos";
+
+/** Deadlock detectado pelo Postgres: a operacao foi desfeita por inteiro e pode ser repetida. */
+export function ehDeadlock(erro: ErroRpc): boolean {
+  return erro.code === "40P01";
+}
 
 /** Campos que o formulario conhece; qualquer outro nome do banco cai na mensagem geral. */
 const CAMPOS_FORM = new Set([
@@ -46,6 +63,8 @@ function geral(erro: ErroRpc): string | null {
       return MSG.sessaoExpirada;
     case "42501":
       return MSG_CARTEIRA.acesso;
+    case "40P01":
+      return MSG_CARTEIRA.tenteNovamente;
     case undefined:
     case "":
       return MSG.semConexao;
@@ -67,6 +86,8 @@ export function falhaDeRegistro(erro: ErroRpc): Falha {
       if (CAMPOS_FORM.has(campo)) return { campos: { [campo]: MSG_CARTEIRA.regra } };
       return { erro: MSG_CARTEIRA.regra };
     }
+    case "RB005":
+      return { erro: mensagemLimite(erro) };
     case "23505":
       return { campos: { codigo: MSG_CARTEIRA.duplicado } };
     case "23514":
@@ -94,6 +115,7 @@ export function mensagemImportacao(erro: ErroRpc): string {
   if (g) return g;
   if (erro.code === "RB003") return MSG_CARTEIRA.loteInvalido;
   if (erro.code === "RB001") return MSG_CARTEIRA.vendaAcima;
+  if (erro.code === "RB005") return mensagemLimite(erro);
   return MSG.erroServidor;
 }
 
@@ -106,6 +128,8 @@ export function mensagemErroLinhaBanco(e: { codigo: string; campo: string | null
       return { campo: "codigo", mensagem: MSG_CARTEIRA.termos };
     case "formato_invalido":
       return { campo: e.campo, mensagem: "Formato inválido neste campo. Confira o valor no arquivo." };
+    case CODIGO_LIMITE_IMPORTACAO:
+      return { campo: null, mensagem: MSG_CARTEIRA.limiteImportacao };
     case "regra_negocio":
     case "violacao_regra":
       return { campo: null, mensagem: MSG_CARTEIRA.regra };
