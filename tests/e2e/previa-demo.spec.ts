@@ -23,7 +23,7 @@ async function capturar(page: Page, nome: string): Promise<void> {
 test.describe("previa local com o usuario demo", () => {
   test("login, painel com os numeros do seed, avisos, telas do roteiro e logout", async ({ page }) => {
     await entrarComSenha(page, EMAIL, SENHA);
-    await expect(page.getByRole("heading", { name: "PLUTOS" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Início" })).toBeVisible();
     await expect(page.getByText("Você está dentro.")).toBeVisible();
     await capturar(page, "inicio");
     await semViolacoesAxe(page, "inicio (demo)");

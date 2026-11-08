@@ -1,4 +1,7 @@
+import { ChevronDown } from "lucide-react";
 import type { ReactNode, SelectHTMLAttributes } from "react";
+import { CLASSE_CAMPO, ErroDeCampoTexto } from "./campo";
+import { ICONE } from "./icones";
 
 interface SelecaoProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "id" | "name"> {
   id: string;
@@ -9,32 +12,33 @@ interface SelecaoProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "id
   children: ReactNode;
 }
 
-const CLASSE_SELECAO =
-  "min-h-11 w-full rounded-md border border-border-strong bg-surface px-3 text-base text-foreground " +
-  "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring " +
-  "aria-[invalid=true]:border-destructive";
-
-/** Lista de opcoes nativa com rotulo visivel, ajuda e erro ligados por aria-describedby. */
+/** Lista de opcoes nativa (aparencia propria, mesma altura dos campos) com rotulo visivel, ajuda e erro ligados por aria-describedby. */
 export function Selecao({ id, name, rotulo, erro, ajuda, children, ...resto }: SelecaoProps) {
   const descricao = [erro ? `${id}-erro` : null, ajuda ? `${id}-ajuda` : null].filter(Boolean).join(" ") || undefined;
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="font-semibold">
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-[0.875rem] font-semibold">
         {rotulo}
       </label>
       {ajuda ? (
-        <p id={`${id}-ajuda`} className="text-fg-muted">
+        <p id={`${id}-ajuda`} className="text-[0.8125rem] text-fg-muted">
           {ajuda}
         </p>
       ) : null}
-      <select id={id} name={name} className={CLASSE_SELECAO} aria-invalid={erro ? true : undefined} aria-describedby={descricao} {...resto}>
-        {children}
-      </select>
-      {erro ? (
-        <p id={`${id}-erro`} className="text-destructive">
-          {erro}
-        </p>
-      ) : null}
+      <div className="relative">
+        <select
+          id={id}
+          name={name}
+          className={`${CLASSE_CAMPO} appearance-none pr-10`}
+          aria-invalid={erro ? true : undefined}
+          aria-describedby={descricao}
+          {...resto}
+        >
+          {children}
+        </select>
+        <ChevronDown {...ICONE} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-fg-muted" />
+      </div>
+      {erro ? <ErroDeCampoTexto id={`${id}-erro`}>{erro}</ErroDeCampoTexto> : null}
     </div>
   );
 }
@@ -44,7 +48,10 @@ interface OpcaoRadio {
   rotulo: string;
 }
 
-/** Grupo de botoes de opcao com legenda (fieldset/legend). */
+/**
+ * Grupo de opcoes como controle segmentado (fieldset/legend). Continuam sendo radios de verdade:
+ * o input cobre a opcao inteira (invisivel, focavel) e o aspecto vem do irmao seguinte.
+ */
 export function GrupoRadio({
   legenda,
   name,
@@ -65,29 +72,29 @@ export function GrupoRadio({
   id: string;
 }) {
   return (
-    <fieldset className="flex flex-col gap-1" aria-describedby={erro ? `${id}-erro` : undefined}>
-      <legend className="font-semibold">{legenda}</legend>
-      <div className="flex flex-wrap gap-x-6 gap-y-1" id={id}>
+    <fieldset className="flex min-w-0 flex-col gap-1.5" aria-describedby={erro ? `${id}-erro` : undefined}>
+      <legend className="mb-1.5 text-[0.875rem] font-semibold">{legenda}</legend>
+      <div className="inline-flex max-w-full flex-wrap gap-1 self-start rounded-md border border-border-strong bg-surface-muted p-0.5" id={id}>
         {opcoes.map((o) => (
-          <label key={o.valor} className="flex min-h-11 items-center gap-2">
+          <label key={o.valor} className="relative flex min-h-11 cursor-pointer items-stretch">
             <input
               type="radio"
               name={name}
               value={o.valor}
-              className="size-5 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="peer absolute inset-0 m-0 size-full cursor-pointer opacity-0"
               {...(valor !== undefined
                 ? { checked: valor === o.valor, onChange: () => onChange?.(o.valor) }
                 : { defaultChecked: defaultValue === o.valor })}
             />
-            {o.rotulo}
+            <span
+              className="flex items-center rounded-[8px] px-4 text-sm font-semibold text-fg-muted transition-colors duration-150 peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring"
+            >
+              {o.rotulo}
+            </span>
           </label>
         ))}
       </div>
-      {erro ? (
-        <p id={`${id}-erro`} className="text-destructive">
-          {erro}
-        </p>
-      ) : null}
+      {erro ? <ErroDeCampoTexto id={`${id}-erro`}>{erro}</ErroDeCampoTexto> : null}
     </fieldset>
   );
 }

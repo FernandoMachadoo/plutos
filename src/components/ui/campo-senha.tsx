@@ -25,6 +25,7 @@ export function CampoSenha(props: CampoSenhaProps) {
           aria-pressed={visivel}
           aria-controls={props.id}
           onClick={() => setVisivel((v) => !v)}
+          className="shrink-0"
         >
           {visivel ? "Ocultar" : "Mostrar"}
         </Botao>

@@ -1,8 +1,10 @@
 "use client";
 
+import { Trash2 } from "lucide-react";
 import { useActionState, useId, useState } from "react";
 import { Mensagem } from "@/components/ui/aviso";
 import { Botao } from "@/components/ui/botao";
+import { ICONE_PEQUENO } from "@/components/ui/icones";
 import type { EstadoCarteira } from "@/modules/carteira/acoes";
 
 type Acao = (anterior: EstadoCarteira, dados: FormData) => Promise<EstadoCarteira>;
@@ -15,6 +17,7 @@ export function ConfirmarExclusao({
   contexto,
   pergunta,
   rotuloConfirmar = "Apagar",
+  estilo = "contorno",
 }: {
   acao: Acao;
   id: string;
@@ -23,6 +26,8 @@ export function ConfirmarExclusao({
   contexto?: string;
   pergunta: string;
   rotuloConfirmar?: string;
+  /** "texto": discreto, para linhas de tabela. */
+  estilo?: "contorno" | "texto";
 }) {
   const [estado, formAction, pendente] = useActionState(acao, null);
   const [aberto, setAberto] = useState(false);
@@ -33,7 +38,12 @@ export function ConfirmarExclusao({
   if (!aberto) {
     return (
       <div className="flex flex-col gap-1">
-        <Botao variante="destrutivo" onClick={() => setAberto(true)} aria-label={contexto ? `${rotulo}: ${contexto}` : undefined}>
+        <Botao
+          variante={estilo === "texto" ? "destrutivo-texto" : "destrutivo"}
+          onClick={() => setAberto(true)}
+          aria-label={contexto ? `${rotulo}: ${contexto}` : undefined}
+        >
+          {estilo === "texto" ? null : <Trash2 {...ICONE_PEQUENO} />}
           {rotulo}
         </Botao>
         {estado?.erro ? <Mensagem tipo="erro">{estado.erro}</Mensagem> : null}
@@ -41,8 +51,15 @@ export function ConfirmarExclusao({
     );
   }
   return (
-    <form action={formAction} role="group" aria-labelledby={idPergunta} className="flex flex-col gap-2 rounded-lg border border-destructive p-3">
-      <p id={idPergunta}>{pergunta}</p>
+    <form
+      action={formAction}
+      role="group"
+      aria-labelledby={idPergunta}
+      className="flex min-w-60 flex-col gap-3 rounded-lg border border-destructive bg-surface p-4 text-left"
+    >
+      <p id={idPergunta} className="text-foreground">
+        {pergunta}
+      </p>
       <input type="hidden" name="id" value={id} />
       {estado?.erro ? <Mensagem tipo="erro">{estado.erro}</Mensagem> : null}
       <div className="flex flex-wrap gap-2">

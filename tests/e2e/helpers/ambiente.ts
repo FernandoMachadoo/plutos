@@ -134,7 +134,7 @@ export async function criarMembroPronto(page: Page, prefixo: string): Promise<Me
   const membro = await convidarEAbrir(page, prefixo);
   await definirSenha(page, membro.senha);
   await consentir(page);
-  await expect(page.getByRole("heading", { name: "PLUTOS" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Início" })).toBeVisible();
   await expect(page.getByText("Você está dentro.")).toBeVisible();
   return membro;
 }

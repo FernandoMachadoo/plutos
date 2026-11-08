@@ -1,5 +1,6 @@
 import "server-only";
 import { headers } from "next/headers";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { decidirRota, type RotaDestino, type SituacaoAcesso } from "@/modules/identidade/estado";
 import { lerSituacaoAcesso } from "@/modules/identidade/servicos";
@@ -32,3 +33,14 @@ export async function exigirRota(esperada: RotaDestino): Promise<SituacaoAcesso>
   if (destino !== esperada) redirect(destino);
   return situacao;
 }
+
+/**
+ * E-mail do usuario autenticado, SO para exibir na barra superior (nunca em URL, titulo nem log).
+ * Valida a sessao no servidor do Auth; devolve apenas o texto, nunca tokens. Deduplicado por requisicao.
+ */
+export const obterEmailDaSessao = cache(async (): Promise<string | null> => {
+  const supabase = await criarClienteServidor();
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user?.email) return null;
+  return data.user.email;
+});

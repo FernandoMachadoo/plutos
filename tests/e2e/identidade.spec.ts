@@ -44,7 +44,7 @@ test.describe("acesso e identidade", () => {
 
     await consentir(page);
     await expect(page).toHaveURL(/127\.0\.0\.1:3000\/$/);
-    await expect(page.getByRole("heading", { level: 1, name: "PLUTOS" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Início" })).toBeVisible();
     await expect(page.getByText("Você está dentro.")).toBeVisible();
   });
 

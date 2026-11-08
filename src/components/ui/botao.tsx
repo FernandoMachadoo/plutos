@@ -1,24 +1,27 @@
 import type { ButtonHTMLAttributes } from "react";
 
-type Variante = "primario" | "secundario" | "destrutivo";
+export type VarianteBotao = "primario" | "secundario" | "fantasma" | "destrutivo" | "destrutivo-texto";
 
 const BASE =
-  "inline-flex min-h-11 items-center justify-center rounded-md px-4 text-sm font-semibold transition-colors " +
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring " +
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-transparent px-4 text-sm font-semibold " +
+  "transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring " +
   "disabled:cursor-not-allowed disabled:opacity-60";
 
-const VARIANTES: Record<Variante, string> = {
+const VARIANTES: Record<VarianteBotao, string> = {
   primario: "bg-primary text-primary-foreground hover:bg-primary-hover",
-  secundario: "border border-border-strong bg-surface text-foreground hover:bg-surface-muted",
-  destrutivo: "border border-destructive bg-surface text-destructive hover:bg-destructive-bg",
+  secundario: "border-border-strong bg-surface text-foreground hover:bg-surface-muted",
+  fantasma: "bg-transparent text-foreground hover:bg-surface-muted",
+  // Acao perigosa nunca domina a tela: contorno pequeno, nunca preenchido nem em largura total.
+  destrutivo: "border-destructive bg-transparent text-destructive hover:bg-destructive-bg sm:min-h-9",
+  "destrutivo-texto": "bg-transparent px-3 text-destructive hover:bg-destructive-bg sm:min-h-9",
 };
 
-export function classesBotao(variante: Variante = "primario", extra = ""): string {
+export function classesBotao(variante: VarianteBotao = "primario", extra = ""): string {
   return `${BASE} ${VARIANTES[variante]} ${extra}`.trim();
 }
 
 interface BotaoProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variante?: Variante;
+  variante?: VarianteBotao;
 }
 
 export function Botao({ variante = "primario", className = "", type = "button", ...resto }: BotaoProps) {

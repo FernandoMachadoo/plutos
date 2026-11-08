@@ -1,47 +1,174 @@
 @import "tailwindcss";
 
 /*
- * Tokens semanticos do PLUTOS (design/tokens.tokens.json, camada semantic).
- * Componentes usam apenas estes nomes. Tema automatico pelo sistema.
+ * Tokens do PLUTOS ("tinta e latao"; docs/design/redesign-2026-11.md, secao 2.3).
+ * Os componentes usam so os nomes semanticos (classes bg-*, text-*), nunca hexadecimal.
+ * O tema escuro troca apenas estas variaveis (sem utilitarios dark:): preferencia do sistema,
+ * a menos que o usuario fixe "claro" ou "escuro" (atributo data-theme em <html>).
  */
 :root {
-  --background: #f6f8fa;
+  color-scheme: light;
+
+  /* superficies e texto */
+  --background: #f4f6f9;
   --surface: #ffffff;
-  --surface-muted: #eef1f4;
-  --foreground: #17202a;
-  --fg-muted: #4d5864;
-  --border: #cdd4db;
-  --border-strong: #7d8a98;
-  --primary: #234e8a;
+  --surface-muted: #edf1f6;
+  --foreground: #0f1b2d;
+  --fg-muted: #46566b;
+  --fg-subtle: #5b6b80;
+  --border: #d8dee7;
+  --border-strong: #75849a;
+
+  /* interacao */
+  --primary: #1f4fbf;
+  --primary-hover: #173e99;
   --primary-foreground: #ffffff;
-  --primary-hover: #1a3b6b;
-  --link: #2f62a3;
-  --ring: #2f62a3;
+  --link: #1f4fbf;
+  --ring: #1f4fbf;
+  --selected: #e3ebfb;
+
+  /* semanticas de resultado e estado */
+  --up: #0a6a48;
+  --up-bg: #e6f5ee;
+  --down: #a81f17;
+  --down-bg: #fcebe9;
   --destructive: #a81f17;
   --destructive-bg: #fcebe9;
   --warn: #7f5000;
   --warn-bg: #fff5db;
+  --warn-line: #e5c877;
+  --info: #1f4fbf;
+  --info-bg: #e8eefb;
+
+  /* faixa escura permanente (menu) e cartao-heroi */
+  --ink: #0b1626;
+  --ink-foreground: #f2f5f9;
+  --ink-muted: #aebbcc;
+  --ink-hover: rgb(255 255 255 / 0.07);
+  --ink-active: rgb(255 255 255 / 0.11);
+  --brass: #e2b866;
+  --hero-bg: #0b1626;
+  --hero-foreground: #f2f5f9;
+  --hero-muted: #aebbcc;
+  --hero-line: rgb(255 255 255 / 0.12);
+  --hero-up: #3fcb94;
+  --hero-up-bg: rgb(63 203 148 / 0.14);
+  --hero-down: #ff8f80;
+  --hero-down-bg: rgb(255 143 128 / 0.14);
+
+  /* composicao (categorias). Sempre acompanhadas de texto: a cor nunca e a unica pista. */
+  --c-acao: #2f5fd0;
+  --c-fii: #7a4fd0;
+  --c-etf: #0f8a8a;
+  --c-bdr: #b8447a;
+  --c-tesouro: #c7791a;
+  --c-cdb: #5e7a2e;
+  --c-lci: #8a6a12;
+  --c-lca: #a0522d;
+  --c-fundo: #4f6d9a;
+  --c-outro: #7c8a9e;
+
+  /* forma e elevacao */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 20px;
+  --shadow-1: 0 1px 2px rgb(15 27 45 / 0.06), 0 1px 1px rgb(15 27 45 / 0.04);
+  --shadow-2: 0 10px 28px -8px rgb(15 27 45 / 0.22), 0 2px 6px rgb(15 27 45 / 0.08);
+  --ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* Tema escuro pela preferencia do sistema, a menos que o usuario tenha fixado "claro". */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0e151c;
-    --surface: #17202a;
-    --surface-muted: #252e38;
-    --foreground: #eef1f4;
-    --fg-muted: #aeb8c2;
-    --border: #38424d;
-    --border-strong: #7d8a98;
-    --primary: #92b4e0;
-    --primary-foreground: #0b1b33;
-    --primary-hover: #bcd2ee;
-    --link: #92b4e0;
-    --ring: #92b4e0;
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --background: #09121e;
+    --surface: #101d2e;
+    --surface-muted: #172840;
+    --foreground: #eaf0f7;
+    --fg-muted: #a9b6c6;
+    --fg-subtle: #93a2b5;
+    --border: #243750;
+    --border-strong: #6e84a0;
+    --primary: #8daef5;
+    --primary-hover: #b3c9f8;
+    --primary-foreground: #09121e;
+    --link: #8daef5;
+    --ring: #8daef5;
+    --selected: #14284a;
+    --up: #3fcb94;
+    --up-bg: #0f2b20;
+    --down: #ff8f80;
+    --down-bg: #331512;
     --destructive: #ff8f80;
     --destructive-bg: #331512;
     --warn: #f2c14e;
     --warn-bg: #2e2410;
+    --warn-line: #5a4716;
+    --info: #8daef5;
+    --info-bg: #14284a;
+    --hero-bg: #14263d;
+    --c-acao: #6e95f0;
+    --c-fii: #a58bf0;
+    --c-etf: #3fbdbd;
+    --c-bdr: #e079a8;
+    --c-tesouro: #e39a45;
+    --c-cdb: #9dbb64;
+    --c-lci: #d2b24e;
+    --c-lca: #d98a63;
+    --c-fundo: #8fa8d0;
+    --c-outro: #8d9bb0;
+    --shadow-1: 0 0 0 1px rgb(255 255 255 / 0.02);
+    --shadow-2: 0 14px 32px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4);
   }
+}
+
+/* Escuro fixado pelo usuario (controle de tema): mesmo bloco, seletor por atributo. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #09121e;
+  --surface: #101d2e;
+  --surface-muted: #172840;
+  --foreground: #eaf0f7;
+  --fg-muted: #a9b6c6;
+  --fg-subtle: #93a2b5;
+  --border: #243750;
+  --border-strong: #6e84a0;
+  --primary: #8daef5;
+  --primary-hover: #b3c9f8;
+  --primary-foreground: #09121e;
+  --link: #8daef5;
+  --ring: #8daef5;
+  --selected: #14284a;
+  --up: #3fcb94;
+  --up-bg: #0f2b20;
+  --down: #ff8f80;
+  --down-bg: #331512;
+  --destructive: #ff8f80;
+  --destructive-bg: #331512;
+  --warn: #f2c14e;
+  --warn-bg: #2e2410;
+  --warn-line: #5a4716;
+  --info: #8daef5;
+  --info-bg: #14284a;
+  --hero-bg: #14263d;
+  --c-acao: #6e95f0;
+  --c-fii: #a58bf0;
+  --c-etf: #3fbdbd;
+  --c-bdr: #e079a8;
+  --c-tesouro: #e39a45;
+  --c-cdb: #9dbb64;
+  --c-lci: #d2b24e;
+  --c-lca: #d98a63;
+  --c-fundo: #8fa8d0;
+  --c-outro: #8d9bb0;
+  --shadow-1: 0 0 0 1px rgb(255 255 255 / 0.02);
+  --shadow-2: 0 14px 32px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4);
+}
+
+/* Ponto de quebra "sm" em 720 px (a tabela de posicoes e o e-mail na barra aparecem a partir dai). */
+@theme {
+  --breakpoint-sm: 45rem;
 }
 
 @theme inline {
@@ -50,38 +177,124 @@
   --color-surface-muted: var(--surface-muted);
   --color-foreground: var(--foreground);
   --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
   --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
   --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
   --color-link: var(--link);
   --color-ring: var(--ring);
+  --color-selected: var(--selected);
+  --color-up: var(--up);
+  --color-up-bg: var(--up-bg);
+  --color-down: var(--down);
+  --color-down-bg: var(--down-bg);
   --color-destructive: var(--destructive);
   --color-destructive-bg: var(--destructive-bg);
   --color-warn: var(--warn);
   --color-warn-bg: var(--warn-bg);
-  --font-sans: "Atkinson Hyperlegible Next", "Segoe UI", system-ui, sans-serif;
-  --radius-md: 0.25rem;
-  --radius-lg: 0.375rem;
-  --radius-xl: 0.625rem;
+  --color-warn-line: var(--warn-line);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+  --color-ink: var(--ink);
+  --color-ink-foreground: var(--ink-foreground);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-hover: var(--ink-hover);
+  --color-ink-active: var(--ink-active);
+  --color-brass: var(--brass);
+  --color-hero: var(--hero-bg);
+  --color-hero-foreground: var(--hero-foreground);
+  --color-hero-muted: var(--hero-muted);
+  --color-hero-line: var(--hero-line);
+  --color-hero-up: var(--hero-up);
+  --color-hero-down: var(--hero-down);
+  --color-hero-up-bg: var(--hero-up-bg);
+  --color-hero-down-bg: var(--hero-down-bg);
+  --color-c-acao: var(--c-acao);
+  --color-c-fii: var(--c-fii);
+  --color-c-etf: var(--c-etf);
+  --color-c-bdr: var(--c-bdr);
+  --color-c-tesouro: var(--c-tesouro);
+  --color-c-cdb: var(--c-cdb);
+  --color-c-lci: var(--c-lci);
+  --color-c-lca: var(--c-lca);
+  --color-c-fundo: var(--c-fundo);
+  --color-c-outro: var(--c-outro);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+  --radius-xl: var(--r-xl);
+  --shadow-card: var(--shadow-1);
+  --shadow-float: var(--shadow-2);
+  --font-sans: var(--font-inter), "Segoe UI", system-ui, sans-serif;
 }
 
 html {
-  color-scheme: light dark;
+  scroll-padding-top: 80px; /* o foco nunca fica sob a barra fixa (WCAG 2.4.11) */
+  scroll-padding-bottom: 96px;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   line-height: 1.5;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Numerais tabulares e alinhados em todas as colunas e valores. */
+.num {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Codigos de ativo: zero cortado para distinguir 0 de O. */
+.cod {
+  font-feature-settings: "zero" 1;
+}
+
+/* Barra de composicao: cresce da esquerda uma vez, ao carregar (so sem movimento reduzido). */
+@keyframes plutos-crescer {
+  from {
+    transform: scaleX(0);
+    opacity: 0.4;
+  }
+}
+
+.barra-seg > i {
+  transform-origin: left center;
+  animation: plutos-crescer 0.7s var(--ease) backwards;
+}
+.barra-seg > i:nth-child(2) { animation-delay: 0.06s; }
+.barra-seg > i:nth-child(3) { animation-delay: 0.12s; }
+.barra-seg > i:nth-child(4) { animation-delay: 0.18s; }
+.barra-seg > i:nth-child(5) { animation-delay: 0.24s; }
+.barra-seg > i:nth-child(6) { animation-delay: 0.3s; }
+
+@keyframes plutos-pulso {
+  50% {
+    opacity: 0.6;
+  }
+}
+.esqueleto {
+  background: var(--surface-muted);
+  animation: plutos-pulso 1.6s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
-    animation-duration: 0.01ms !important;
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
     transition-duration: 0.01ms !important;
   }
 }

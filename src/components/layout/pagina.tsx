@@ -1,56 +1,79 @@
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Aviso } from "@/components/ui/aviso";
+import { ICONE_PEQUENO } from "@/components/ui/icones";
+import { Marca } from "./marca";
+import { NavPrincipal, type ItemNav } from "./nav-principal";
+import { Usuario } from "./usuario";
 
-export type ItemNav = "inicio" | "carteira" | "novo" | "importar";
+export type { ItemNav } from "./nav-principal";
 
-const ITENS: { id: ItemNav; href: string; rotulo: string }[] = [
-  { id: "inicio", href: "/", rotulo: "Início" },
-  { id: "carteira", href: "/carteira", rotulo: "Carteira" },
-  { id: "novo", href: "/carteira/novo", rotulo: "Adicionar ativo" },
-  { id: "importar", href: "/carteira/importar", rotulo: "Importar planilha (CSV)" },
-];
-
-/** Pagina larga da area logada: marca, navegacao principal e titulo. Funciona de 360 a 1280 px. */
+/**
+ * Shell das telas logadas: menu lateral escuro (barra inferior no celular), barra superior com
+ * a conta e o "Sair", conteudo e o aviso fixo alinhado a ele. Funciona de 360 a 1280+ px.
+ */
 export function Pagina({
   titulo,
   atual,
   acoes,
+  voltar,
+  subtitulo,
+  semAviso = false,
   children,
 }: {
   titulo: string;
-  atual: ItemNav;
+  atual?: ItemNav | undefined;
   acoes?: ReactNode;
+  voltar?: { href: string; rotulo: string };
+  /** Linha sob o titulo (tipo e nome do ativo, por exemplo). O h1 contem so o titulo. */
+  subtitulo?: ReactNode;
+  /** Quando o corpo da tela ja traz o aviso completo (Fontes e avisos). */
+  semAviso?: boolean;
   children: ReactNode;
 }) {
   return (
-    <>
-      <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-6">
-          <p className="text-lg font-bold tracking-tight">PLUTOS</p>
-          <nav aria-label="Principal">
-            <ul className="flex flex-wrap gap-x-4 gap-y-1">
-              {ITENS.map((i) => (
-                <li key={i.id}>
-                  <Link
-                    href={i.href}
-                    aria-current={i.id === atual ? "page" : undefined}
-                    className="inline-flex min-h-11 items-center underline-offset-4 hover:underline aria-[current=page]:font-semibold aria-[current=page]:underline"
-                  >
-                    {i.rotulo}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
+    <div className="min-h-dvh lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
+      <aside className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-ink pb-[env(safe-area-inset-bottom)] text-ink-foreground lg:sticky lg:inset-x-auto lg:bottom-auto lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:border-r lg:border-t-0 lg:border-white/5 lg:px-3.5 lg:pb-[18px] lg:pt-5">
+        <div className="hidden px-2.5 pb-[22px] pt-1.5 text-[1.0625rem] lg:block">
+          <Marca escura />
         </div>
-      </header>
-      <main id="conteudo" className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold">{titulo}</h1>
-          {acoes ? <div className="flex flex-wrap gap-3">{acoes}</div> : null}
-        </div>
-        {children}
-      </main>
-    </>
+        <NavPrincipal atual={atual} />
+      </aside>
+
+      <div className="min-w-0 pb-[calc(84px+env(safe-area-inset-bottom))] lg:pb-0">
+        <header className="sticky top-0 z-20 flex h-[60px] items-center gap-2 border-b border-border bg-background/85 px-4 backdrop-blur sm:px-8">
+          <Marca className="lg:hidden" />
+          <span className="flex-1" />
+          <Usuario />
+        </header>
+
+        <main id="conteudo" className="mx-auto w-full max-w-[1240px] px-4 pb-2 pt-5 sm:px-8 sm:pt-7">
+          {voltar ? (
+            <Link
+              href={voltar.href}
+              className="mb-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-link underline-offset-2 hover:underline"
+            >
+              <ArrowLeft {...ICONE_PEQUENO} />
+              {voltar.rotulo}
+            </Link>
+          ) : null}
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="text-2xl font-[650] leading-tight tracking-[-0.015em]">{titulo}</h1>
+              {subtitulo ? <div className="mt-1 text-fg-muted">{subtitulo}</div> : null}
+            </div>
+            {acoes ? <div className="flex w-full flex-wrap gap-2.5 sm:w-auto">{acoes}</div> : null}
+          </div>
+          <div className="flex flex-col gap-5">{children}</div>
+        </main>
+
+        {semAviso ? null : (
+          <div className="mx-auto w-full max-w-[1240px] px-4 pb-8 pt-7 sm:px-8">
+            <Aviso forma="compacto" />
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
