@@ -18,12 +18,12 @@ export function FormPrecoManual({ acao, instrumentoId, unidade }: { acao: Acao; 
   if (estado?.campos?.preco) erros.push({ idCampo: "pm-preco", mensagem: estado.campos.preco });
 
   return (
-    <form action={formAction} noValidate className="flex max-w-md flex-col gap-4">
+    <form action={formAction} noValidate className="flex flex-col gap-4">
       <input type="hidden" name="instrumento_id" value={instrumentoId} />
       <ResumoErros erros={erros} />
       {estado?.erro ? <Mensagem tipo="erro">{estado.erro}</Mensagem> : null}
       {estado?.ok && estado.mensagem ? <Mensagem tipo="info">{estado.mensagem}</Mensagem> : null}
-      <Campo id="pm-data" name="data" rotulo="Data do preço" placeholder="dd/mm/aaaa" inputMode="numeric" defaultValue={v.data} erro={estado?.campos?.data} autoComplete="off" required />
+      <Campo id="pm-data" name="data" rotulo="Data do preço" ajuda="dd/mm/aaaa" inputMode="numeric" defaultValue={v.data} erro={estado?.campos?.data} autoComplete="off" required />
       <Campo id="pm-preco" name="preco" rotulo={`Preço ${unidade} (R$)`} inputMode="decimal" defaultValue={v.preco} erro={estado?.campos?.preco} autoComplete="off" required />
       <div>
         <Botao type="submit" disabled={pendente} aria-disabled={pendente}>

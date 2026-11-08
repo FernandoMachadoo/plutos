@@ -104,6 +104,28 @@ export function Resultado({ valor, pct }: { valor: string | null; pct?: string |
   );
 }
 
+/** Pilula de resultado sobre fundo claro (cartao de posicao): cor, sinal e seta; "alta:" ou "queda:" para leitor de tela. */
+export function ResultadoPilula({ valor, pct }: { valor: string | null; pct?: string | null }) {
+  const sinal = valor === null ? null : sinalDecimal(valor);
+  if (valor === null || sinal === null) return <span className="text-fg-muted">Resultado indisponível</span>;
+  const Seta = sinal === 1 ? ArrowUpRight : sinal === -1 ? ArrowDownRight : Minus;
+  const leitura = sinal === 1 ? "alta" : sinal === -1 ? "queda" : "sem variação";
+  const cor = sinal === 1 ? "bg-up-bg text-up" : sinal === -1 ? "bg-down-bg text-down" : "bg-surface-muted text-fg-muted";
+  return (
+    <span className={`num inline-flex items-center gap-1.5 rounded-full py-1 pl-2 pr-3 text-[0.9375rem] font-semibold ${cor}`}>
+      <Seta {...ICONE_PEQUENO} />
+      <span className="sr-only">{leitura}: </span>
+      {formatarMoedaComSinal(valor)}
+      {pct !== undefined && pct !== null ? (
+        <>
+          <span aria-hidden="true"> · </span>
+          {formatarPercentual(pct)}
+        </>
+      ) : null}
+    </span>
+  );
+}
+
 export function EstadoVazio() {
   return (
     <section
