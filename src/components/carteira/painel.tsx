@@ -223,7 +223,7 @@ export function ResumoHero({
         <div className="relative overflow-hidden rounded-xl bg-[radial-gradient(120%_150%_at_100%_0%,rgb(226_184_102/0.16),transparent_55%)] bg-hero p-6 text-hero-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.07),var(--shadow-2)] sm:p-8">
           <span aria-hidden="true" className="pointer-events-none absolute -bottom-[60px] -right-10 size-[180px] rounded-full border border-brass/15" />
           <span aria-hidden="true" className="pointer-events-none absolute -bottom-[90px] -right-2.5 size-[240px] rounded-full border border-brass/15" />
-          <dl className="relative grid grid-cols-2 gap-x-4">
+          <dl className="relative grid grid-cols-2">
             <div className="col-span-2">
               <dt className="text-[0.8125rem] font-medium text-hero-muted">Valor estimado da carteira</dt>
               <dd className="mt-1 block text-[clamp(2.125rem,1.5rem+2.6vw,3.25rem)] font-[650] leading-[1.05] tracking-[-0.025em]">
@@ -238,7 +238,7 @@ export function ResumoHero({
                 <dt className="text-[0.8125rem] font-medium text-hero-muted">Custo</dt>
                 <dd className="num mt-0.5 text-xl font-semibold tracking-[-0.01em]">{formatarMoeda(total.custo)}</dd>
             </div>
-            <div className="mt-[22px] border-t border-hero-line pt-[18px]">
+            <div className="mt-[22px] border-t border-hero-line pl-4 pt-[18px]">
                 <dt className="text-[0.8125rem] font-medium text-hero-muted">Posições</dt>
                 <dd className="num mt-0.5 text-xl font-semibold tracking-[-0.01em]">{total.n_posicoes}</dd>
             </div>
