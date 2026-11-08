@@ -60,6 +60,54 @@ test.describe("redesign: claro e escuro", () => {
     });
   }
 
+  test("detalhe a 360 px: lancamentos em cartoes legiveis, sem rolagem interna; em 1280 px segue tabela", async ({ page }) => {
+    await entrarComSenha(page, EMAIL, SENHA);
+    await expect(page.getByRole("heading", { level: 1, name: "Início" })).toBeVisible();
+    await page.goto("/carteira");
+    await page.getByRole("link", { name: "Ver detalhes de PETR4" }).first().click();
+    await expect(page.getByRole("heading", { level: 1, name: "PETR4" })).toBeVisible();
+    const regiao = page.getByRole("region", { name: "Lançamentos" });
+    const tabela = regiao.getByRole("table", { name: /^Lançamentos de PETR4/ });
+    const rolagem = tabela.locator("xpath=..");
+
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expect(tabela).toBeVisible();
+    const medidas = await rolagem.evaluate((el) => ({ rolagem: el.scrollWidth, visivel: el.clientWidth }));
+    expect(medidas.rolagem, "a lista de lancamentos nao deve rolar na horizontal no celular").toBeLessThanOrEqual(medidas.visivel);
+    const linhas = tabela.getByRole("row");
+    expect(await linhas.count()).toBeGreaterThan(1);
+    const primeira = tabela.locator("tbody tr").first();
+    for (const rotulo of ["Quantidade", "Preço unitário", "Valor", "Taxas", "Origem"]) {
+      const exibido = await primeira.locator(`td[data-rotulo="${rotulo}"]`).evaluate((el) => getComputedStyle(el, "::before").content);
+      expect(exibido).toBe(`"${rotulo}"`);
+    }
+    const apagar = primeira.getByRole("button", { name: /^Apagar: lançamento de/ });
+    await expect(apagar).toBeVisible();
+    const caixa = await apagar.boundingBox();
+    expect(caixa?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect((caixa?.x ?? 0) + (caixa?.width ?? 0)).toBeLessThanOrEqual(360);
+    await semViolacoesAxe(page, "detalhe PETR4 em cartoes @360px");
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(tabela.getByRole("columnheader", { name: "Preço unitário" })).toBeVisible();
+    expect(await primeira.locator("td").first().evaluate((el) => getComputedStyle(el).display)).toBe("table-cell");
+  });
+
+  test("adicionar ativo a 1280 px: Tipo de ativo e Operacao comecam na mesma linha", async ({ page }) => {
+    await entrarComSenha(page, EMAIL, SENHA);
+    await expect(page.getByRole("heading", { level: 1, name: "Início" })).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/carteira/novo");
+    await expect(page.getByRole("heading", { level: 1, name: "Adicionar ativo" })).toBeVisible();
+    const topo = async (l: ReturnType<Page["locator"]>) => (await l.boundingBox())?.y ?? Number.NaN;
+    const rotulo = page.locator("label[for='l-classe']");
+    const legenda = page.locator("fieldset", { has: page.locator("input[name='tipo']") }).locator("legend");
+    expect(Math.abs((await topo(rotulo)) - (await topo(legenda)))).toBeLessThanOrEqual(1);
+    const select = page.locator("#l-classe");
+    const segmentado = page.locator("#l-tipo");
+    expect(Math.abs((await topo(select)) - (await topo(segmentado)))).toBeLessThanOrEqual(1);
+  });
+
   test("controle de tema: Automatico, Claro e Escuro, salvo em cookie e aplicado no servidor", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
     await entrarComSenha(page, EMAIL, SENHA);

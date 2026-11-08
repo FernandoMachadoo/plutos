@@ -11,7 +11,10 @@ import { ConfirmarExclusao } from "./confirmar-exclusao";
 const ROTULO_TIPO = { compra: "Compra", venda: "Venda", aplicacao: "Aplicação", resgate: "Resgate" } as const;
 
 const CARTAO = "rounded-lg border border-border bg-surface shadow-card";
-const CABECALHO_TABELA = "bg-surface-muted text-xs font-semibold text-fg-muted";
+/** No celular a celula vira um par rotulo (::before) + valor, em duas colunas do cartao. */
+const CELULA_CARTAO =
+  "max-sm:flex max-sm:flex-col max-sm:gap-0.5 max-sm:p-0 max-sm:text-left max-sm:before:content-[attr(data-rotulo)] max-sm:before:text-xs max-sm:before:font-semibold max-sm:before:text-fg-muted";
+const CABECALHO_TABELA ="bg-surface-muted text-xs font-semibold text-fg-muted";
 
 /** Fato do detalhe: rotulo em tom suave e valor em destaque (dt e dd diretos, ou dentro de um div). */
 export function Fato({ titulo, grande = false, children }: { titulo: string; grande?: boolean; children: React.ReactNode }) {
@@ -51,33 +54,39 @@ export function TabelaLancamentos({ operacoes, codigo, total }: { operacoes: rea
         </Mensagem>
       ) : null}
       {/* `relative`: o conteudo sr-only (absoluto) fica contido na area de rolagem e nao estende a pagina (WCAG 1.4.10).
-          Em telas estreitas a tabela rola dentro desta regiao (focavel por teclado), nunca a pagina inteira. */}
+          Em telas largas e uma tabela que pode rolar nesta regiao (focavel por teclado). No celular (< 640 px) o
+          MESMO DOM vira uma lista de cartoes por CSS (cada celula traz o rotulo via data-rotulo + ::before, que nao
+          entra no textContent); os papeis ARIA explicitos mantem a semantica de tabela quando o display muda. */}
       <div role="region" aria-label="Rolagem horizontal" tabIndex={0} className={`relative overflow-x-auto ${CARTAO}`}>
-        <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+        <table role="table" className="w-full border-collapse text-left text-sm max-sm:block sm:min-w-160">
           <caption className="sr-only">Lançamentos de {codigo}, do mais antigo para o mais recente</caption>
-          <thead>
-            <tr className={`border-b border-border ${CABECALHO_TABELA}`}>
-              <th scope="col" className="py-2.5 pl-5 pr-3 text-left">Data</th>
-              <th scope="col" className="px-3 py-2.5 text-left">Operação</th>
-              <th scope="col" className="px-3 py-2.5 text-right">Quantidade</th>
-              <th scope="col" className="px-3 py-2.5 text-right">Preço unitário</th>
-              <th scope="col" className="px-3 py-2.5 text-right">Valor</th>
-              <th scope="col" className="px-3 py-2.5 text-right">Taxas</th>
-              <th scope="col" className="px-3 py-2.5 text-left">Origem</th>
-              <th scope="col" className="py-2.5 pl-3 pr-5"><span className="sr-only">Ações</span></th>
+          <thead role="rowgroup" className="max-sm:sr-only">
+            <tr role="row" className={`border-b border-border ${CABECALHO_TABELA}`}>
+              <th role="columnheader" scope="col" className="py-2.5 pl-5 pr-3 text-left">Data</th>
+              <th role="columnheader" scope="col" className="px-3 py-2.5 text-left">Operação</th>
+              <th role="columnheader" scope="col" className="px-3 py-2.5 text-right">Quantidade</th>
+              <th role="columnheader" scope="col" className="px-3 py-2.5 text-right">Preço unitário</th>
+              <th role="columnheader" scope="col" className="px-3 py-2.5 text-right">Valor</th>
+              <th role="columnheader" scope="col" className="px-3 py-2.5 text-right">Taxas</th>
+              <th role="columnheader" scope="col" className="px-3 py-2.5 text-left">Origem</th>
+              <th role="columnheader" scope="col" className="py-2.5 pl-3 pr-5"><span className="sr-only">Ações</span></th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup" className="max-sm:block">
             {operacoes.map((o) => (
-              <tr key={o.id} className="border-t border-border align-top first:border-t-0">
-                <th scope="row" className="num py-2 pl-5 pr-3 text-left font-normal">{formatarData(o.data_operacao)}</th>
-                <td className="px-3 py-3">{ROTULO_TIPO[o.tipo]}</td>
-                <td className="num px-3 py-3 text-right">{formatarQuantidade(o.quantidade)}</td>
-                <td className="num px-3 py-3 text-right">{formatarPrecoUnitario(o.preco_unitario)}</td>
-                <td className="num px-3 py-3 text-right">{formatarMoeda(o.valor)}</td>
-                <td className="num px-3 py-3 text-right">{formatarMoeda(o.taxas)}</td>
-                <td className="px-3 py-3 text-fg-muted">{o.origem === "csv" ? "Planilha" : "Manual"}</td>
-                <td className="py-1 pl-3 pr-3 text-right">
+              <tr
+                key={o.id}
+                role="row"
+                className="border-t border-border align-top first:border-t-0 max-sm:grid max-sm:grid-cols-2 max-sm:items-start max-sm:gap-x-4 max-sm:gap-y-2 max-sm:p-4"
+              >
+                <th role="rowheader" scope="row" className="num py-2 pl-5 pr-3 text-left font-normal max-sm:p-0 max-sm:font-semibold">{formatarData(o.data_operacao)}</th>
+                <td role="cell" className="px-3 py-3 max-sm:p-0 max-sm:text-right max-sm:font-semibold">{ROTULO_TIPO[o.tipo]}</td>
+                <td role="cell" data-rotulo="Quantidade" className={`num px-3 py-3 text-right ${CELULA_CARTAO}`}>{formatarQuantidade(o.quantidade)}</td>
+                <td role="cell" data-rotulo="Preço unitário" className={`num px-3 py-3 text-right ${CELULA_CARTAO}`}>{formatarPrecoUnitario(o.preco_unitario)}</td>
+                <td role="cell" data-rotulo="Valor" className={`num px-3 py-3 text-right ${CELULA_CARTAO}`}>{formatarMoeda(o.valor)}</td>
+                <td role="cell" data-rotulo="Taxas" className={`num px-3 py-3 text-right ${CELULA_CARTAO}`}>{formatarMoeda(o.taxas)}</td>
+                <td role="cell" data-rotulo="Origem" className={`px-3 py-3 text-fg-muted ${CELULA_CARTAO} max-sm:col-span-2`}>{o.origem === "csv" ? "Planilha" : "Manual"}</td>
+                <td role="cell" className="py-1 pl-3 pr-3 text-right max-sm:col-span-2 max-sm:p-0 max-sm:text-left">
                   <ConfirmarExclusao
                     acao={apagarLancamentoAcao}
                     id={o.id}

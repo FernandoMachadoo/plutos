@@ -83,7 +83,8 @@ export function FormLancamento({ acao, salvo = false }: { acao: Acao; salvo?: bo
 
         <div className="flex flex-col gap-4">
           <h2 className={tituloGrupo}>Tipo e operação</h2>
-          <div className={grade}>
+          {/* items-start: rotulo/legenda e controles comecam na mesma linha (o controle segmentado e 4 px mais alto que o select). */}
+          <div className={grade.replace("items-end", "items-start")}>
             <Selecao id={id("classe")} name="classe" rotulo="Tipo de ativo" value={classeEscolhida} onChange={(ev) => setClasse(ev.target.value)} erro={e("classe")}>
               {CLASSES.map((c) => (
                 <option key={c} value={c}>
