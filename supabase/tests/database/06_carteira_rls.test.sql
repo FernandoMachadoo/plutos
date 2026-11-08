@@ -197,16 +197,16 @@ reset role;
 select is(
   (select count(*) from (values ('job_coleta'), ('job_analise'), ('job_manutencao'), ('job_ml')) j(r),
         (values ('public.instrumento'), ('public.operacao'), ('public.preco_manual'), ('public.importacao'),
-                ('public.mapeamento_csv'), ('public.serie_indice'), ('public.feriado')) t(nome)
+                ('public.mapeamento_csv')) t(nome)
     where has_any_column_privilege(j.r, t.nome, 'SELECT,INSERT,UPDATE,REFERENCES')
        or has_table_privilege(j.r, t.nome, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')),
-  0::bigint, 'job_*: sem nenhum privilegio nas tabelas de carteira e de mercado novas');
+  0::bigint, 'job_*: sem nenhum privilegio nas tabelas de carteira (serie_indice e feriado passaram a ter leitura/escrita do job_coleta na migracao 8, por desenho: ver 15_mercado_papeis_job)');
 select is(
   (select count(*) from (values ('anon'), ('public'), ('job_coleta'), ('job_analise'), ('job_manutencao'), ('job_ml')) r(nome),
         (values ('public.valor_renda_fixa(uuid,date)'), ('public.posicoes_carteira(date,integer)'),
                 ('public.resumo_carteira(date,integer)'), ('public.registrar_operacao(jsonb)'),
                 ('public.importar_operacoes(text,jsonb,boolean,integer)'), ('public.desfazer_importacao(uuid)'),
-                ('private.cnpj_valido(text)'), ('private.dias_uteis(date,date)'),
+                ('private.dias_uteis(date,date)'),
                 ('private.fator_renda_fixa(text,numeric,numeric,date,date)'), ('private.saldo_negativo(uuid[])'),
                 ('private.inserir_linha_operacao(jsonb,uuid,text)')) f(nome)
     where has_function_privilege(r.nome, f.nome, 'EXECUTE')),

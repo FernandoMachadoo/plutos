@@ -166,18 +166,19 @@ select is(
     where n.nspname = 'public'
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
       and has_function_privilege('authenticated', p.oid, 'EXECUTE')),
-  array['desfazer_importacao', 'excluir_minha_conta', 'importar_operacoes', 'meu_estado', 'posicoes_carteira',
-        'registrar_operacao', 'resumo_carteira', 'valor_renda_fixa'],
-  'R-01: authenticated executa em public somente a lista explicita (RPCs de conta e de carteira)');
+  array['acompanhar_ativo', 'desfazer_importacao', 'estado_mercado', 'excluir_minha_conta', 'importar_operacoes', 'meu_estado',
+        'meu_papel', 'minha_lista_acompanhamento', 'posicoes_carteira', 'registrar_operacao', 'resumo_carteira', 'serie_grafico',
+        'uso_cota_fontes', 'uso_lista_acompanhamento', 'valor_renda_fixa'],
+  'R-01: authenticated executa em public somente a lista explicita (RPCs de conta, carteira e mercado)');
 
 -- 16 job_* sem EXECUTE em funcoes de public/private
 select is(
-  (select count(*) from (values ('job_coleta'), ('job_analise'), ('job_manutencao'), ('job_ml')) j(r),
+  (select count(*) from (values ('job_analise'), ('job_manutencao'), ('job_ml')) j(r),
         pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private')
       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
       and has_function_privilege(j.r, p.oid, 'EXECUTE')),
-  0::bigint, 'R-08: papeis de jobs sem EXECUTE em funcoes de public/private');
+  0::bigint, 'R-08: job_analise, job_manutencao e job_ml sem EXECUTE em funcoes de public/private (job_coleta: ver 15_mercado_papeis_job)');
 
 -- 17 funcao NOVA em public (padrao seguro dos default privileges)
 create function public.zz_funcao_nova() returns int language sql as $$ select 1 $$;
@@ -265,12 +266,13 @@ select is(
 select is(
   (select count(*) from (values ('job_coleta'), ('job_analise'), ('job_manutencao'), ('job_ml')) j(r)
     where has_schema_privilege(j.r, 'public', 'CREATE')
-       or has_schema_privilege(j.r, 'private', 'USAGE,CREATE')
-       or exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       or has_schema_privilege(j.r, 'private', 'CREATE')
+       or (j.r <> 'job_coleta' and has_schema_privilege(j.r, 'private', 'USAGE'))
+       or (j.r in ('job_analise') and exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
                    where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
                      and (has_any_column_privilege(j.r, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
-                          or has_table_privilege(j.r, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')))),
-  0::bigint, 'SEC-001: papeis de jobs sem CREATE em public, sem private e sem privilegio (inclusive de coluna) em relacoes de public');
+                          or has_table_privilege(j.r, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'))))),
+  0::bigint, 'SEC-001: papeis de jobs sem CREATE; sem USAGE em private (exceto job_coleta, que precisa para executar as funcoes); job_analise sem nenhum privilegio em relacoes de public (job_coleta, job_manutencao e job_ml: matriz exata em 15_mercado_papeis_job)');
 
 -- 31 Funcoes SECURITY DEFINER do app fixam search_path vazio
 select is(
@@ -298,8 +300,9 @@ select is(
     join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'private' and p.proname not like 'zz\_%'
       and has_function_privilege('authenticated', p.oid, 'EXECUTE')),
-  array['cnpj_valido', 'dias_uteis', 'fator_renda_fixa', 'inserir_linha_operacao', 'limites_carteira', 'membro_apto',
-        'membro_ativo', 'saldo_negativo', 'teto_excedido', 'travar_instrumentos', 'versao_termo_vigente'],
+  array['cnpj_valido', 'cobertura_automatica', 'dias_pregao', 'dias_uteis', 'fator_renda_fixa', 'horario_pregao',
+        'inserir_linha_operacao', 'limites_carteira', 'limites_mercado', 'membro_apto', 'membro_ativo', 'membro_titular',
+        'pregao_aberto', 'saldo_negativo', 'teto_excedido', 'travar_instrumentos', 'ultimo_pregao', 'versao_termo_vigente'],
   'F-04/R-05/M1: authenticated executa em private somente a lista explicita (auxiliares puros e de carteira; nunca gatilhos nem autenticacao_recente)');
 
 -- ---------------------------------------------------------------------------

@@ -60,13 +60,13 @@ select is(
   (select array_agg(c.table_name::text order by c.table_name::text) from information_schema.columns c
      join information_schema.tables x on x.table_schema = c.table_schema and x.table_name = c.table_name and x.table_type = 'BASE TABLE'
     where c.table_schema = 'public' and c.column_name = 'membro_id'),
-  array['consentimento', 'importacao', 'instrumento', 'mapeamento_csv', 'operacao', 'preco_manual'],
+  array['consentimento', 'importacao', 'instrumento', 'lista_acompanhamento', 'mapeamento_csv', 'operacao', 'preco_manual'],
   'H-03.3: tabelas com membro_id = lista conhecida (tabela nova exige rotina de exclusao e atualizar este teste)');
 -- 2 cada uma tem FK para membro com ON DELETE CASCADE
 select is(
   (select count(*) from information_schema.columns c
     where c.table_schema = 'public' and c.column_name = 'membro_id'
-      and c.table_name in ('consentimento', 'importacao', 'instrumento', 'mapeamento_csv', 'operacao', 'preco_manual')
+      and c.table_name in ('consentimento', 'importacao', 'instrumento', 'lista_acompanhamento', 'mapeamento_csv', 'operacao', 'preco_manual')
       and not exists (select 1 from pg_constraint k
                        where k.conrelid = ('public.' || c.table_name)::regclass and k.contype = 'f'
                          and k.confrelid = 'public.membro'::regclass and k.confdeltype = 'c')),
