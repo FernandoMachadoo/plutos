@@ -20,6 +20,7 @@ export function Pagina({
   voltar,
   subtitulo,
   semAviso = false,
+  carregando = false,
   children,
 }: {
   titulo: string;
@@ -30,6 +31,8 @@ export function Pagina({
   subtitulo?: ReactNode;
   /** Quando o corpo da tela ja traz o aviso completo (Fontes e avisos). */
   semAviso?: boolean;
+  /** Esqueleto de carregamento: mantem o shell, sem titulo (h1) nem conta (nada espera pelo servidor). */
+  carregando?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -45,10 +48,10 @@ export function Pagina({
         <header className="sticky top-0 z-20 flex h-[60px] items-center gap-2 border-b border-border bg-background/85 px-4 backdrop-blur sm:px-8">
           <Marca className="lg:hidden" />
           <span className="flex-1" />
-          <Usuario />
+          {carregando ? null : <Usuario />}
         </header>
 
-        <main id="conteudo" className="mx-auto w-full max-w-[1240px] px-4 pb-2 pt-5 sm:px-8 sm:pt-7">
+        <main id="conteudo" aria-busy={carregando || undefined} className="mx-auto w-full max-w-[1240px] px-4 pb-2 pt-5 sm:px-8 sm:pt-7">
           {voltar ? (
             <Link
               href={voltar.href}
@@ -60,7 +63,11 @@ export function Pagina({
           ) : null}
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="text-2xl font-[650] leading-tight tracking-[-0.015em]">{titulo}</h1>
+              {carregando ? (
+                <div aria-hidden="true" className="esqueleto h-8 w-40 rounded-md" />
+              ) : (
+                <h1 className="text-2xl font-[650] leading-tight tracking-[-0.015em]">{titulo}</h1>
+              )}
               {subtitulo ? <div className="mt-1 text-fg-muted">{subtitulo}</div> : null}
             </div>
             {acoes ? <div className="flex w-full flex-wrap gap-2.5 sm:w-auto">{acoes}</div> : null}

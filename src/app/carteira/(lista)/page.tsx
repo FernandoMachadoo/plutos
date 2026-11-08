@@ -1,9 +1,11 @@
+import { CirclePlus, Upload } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { DistribuicaoClasses, EstadoVazio, ResumoCartoes, TabelaPosicoes } from "@/components/carteira/painel";
+import { DistribuicaoClasses, EstadoVazio, ResumoHero, TabelaPosicoes } from "@/components/carteira/painel";
 import { Pagina } from "@/components/layout/pagina";
 import { Mensagem } from "@/components/ui/aviso";
 import { classesBotao } from "@/components/ui/botao";
+import { ICONE_PEQUENO } from "@/components/ui/icones";
 import { lerOrdenacao, totalDoResumo } from "@/modules/carteira/painel";
 import { lerPainel } from "@/modules/carteira/servicos";
 import { exigirRota } from "@/server/sessao";
@@ -23,10 +25,12 @@ export default async function PaginaCarteira({ searchParams }: { searchParams: B
 
   const acoes = (
     <>
-      <Link href="/carteira/importar" className={classesBotao("secundario")}>
+      <Link href="/carteira/importar" className={classesBotao("secundario", "flex-1 sm:flex-none")}>
+        <Upload {...ICONE_PEQUENO} />
         Importar planilha (CSV)
       </Link>
-      <Link href="/carteira/novo" className={classesBotao("primario")}>
+      <Link href="/carteira/novo" className={classesBotao("primario", "flex-1 sm:flex-none")}>
+        <CirclePlus {...ICONE_PEQUENO} />
         Adicionar ativo
       </Link>
     </>
@@ -37,13 +41,13 @@ export default async function PaginaCarteira({ searchParams }: { searchParams: B
       {busca.salvo ? <Mensagem tipo="info">Lançamento salvo.</Mensagem> : null}
       {busca.apagado ? <Mensagem tipo="info">Posição apagada.</Mensagem> : null}
       {!resultado.ok ? (
-        <div className="flex flex-col gap-3">
-          <Mensagem tipo="erro">Não foi possível carregar a carteira. Tente de novo. Se o problema continuar, avise o titular.</Mensagem>
-          <div>
-            <Link href="/carteira" className={classesBotao("secundario")}>
-              Tentar de novo
-            </Link>
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <Mensagem tipo="erro">Não foi possível carregar a carteira. Tente de novo. Se o problema continuar, avise o titular.</Mensagem>
           </div>
+          <Link href="/carteira" className={classesBotao("secundario")}>
+            Tentar de novo
+          </Link>
         </div>
       ) : (
         <Conteudo painel={resultado.painel} ordem={ordem} dir={dir} />
@@ -66,8 +70,9 @@ function Conteudo({
   const haEstimativa = painel.posicoes.some((p) => !p.encerrada && p.fonte_valor === "curva" && p.estimativa);
   return (
     <>
-      <ResumoCartoes total={total} haEstimativa={haEstimativa} />
-      <DistribuicaoClasses resumo={painel.resumo} />
+      <ResumoHero total={total} haEstimativa={haEstimativa}>
+        <DistribuicaoClasses resumo={painel.resumo} />
+      </ResumoHero>
       <TabelaPosicoes posicoes={painel.posicoes} resumo={painel.resumo} ordem={ordem} dir={dir} />
     </>
   );

@@ -1,3 +1,5 @@
 import { Carregando } from "@/components/carteira/carregando";
 
-export default Carregando;
+export default function CarregandoNovo() {
+  return <Carregando atual="novo" />;
+}

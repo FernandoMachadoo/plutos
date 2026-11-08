@@ -6,6 +6,7 @@ import {
   formatarData,
   formatarDiaMes,
   formatarMoeda,
+  formatarMoedaComSinal,
   formatarParticipacao,
   formatarPercentual,
   formatarQuantidade,
@@ -84,7 +85,10 @@ describe("formatacao pt-BR", () => {
   it("formata o texto exato do servidor, sem somar: 0,30 fica 0,30 (H-05.7)", () => {
     expect(sem(formatarMoeda("0.3"))).toBe("R$ 0,30");
     expect(sem(formatarMoeda("1234.5"))).toBe("R$ 1.234,50");
-    expect(sem(formatarMoeda("-10"))).toContain("10,00");
+    expect(sem(formatarMoeda("-10"))).toBe("−R$ 10,00");
+    expect(sem(formatarMoedaComSinal("330.15"))).toBe("+R$ 330,15");
+    expect(sem(formatarMoedaComSinal("-355.8"))).toBe("−R$ 355,80");
+    expect(sem(formatarMoedaComSinal("0"))).toBe("R$ 0,00");
     expect(formatarMoeda(null)).toBe("—");
     expect(formatarMoeda("abc")).toBe("—");
   });
@@ -92,9 +96,9 @@ describe("formatacao pt-BR", () => {
   it("quantidade, percentuais e datas", () => {
     expect(formatarQuantidade("150.5")).toBe("150,5");
     expect(formatarQuantidade("0.1234567891")).toBe("0,1234567891");
-    expect(sem(formatarPercentual("12.3456"))).toBe("+12,35 %");
-    expect(sem(formatarPercentual("-1.2"))).toContain("1,20");
-    expect(sem(formatarParticipacao("48.3"))).toBe("48,3 %");
+    expect(sem(formatarPercentual("12.3456"))).toBe("+12,35%");
+    expect(sem(formatarPercentual("-1.2"))).toBe("−1,20%");
+    expect(sem(formatarParticipacao("48.3"))).toBe("48,3%");
     expect(formatarData("2026-03-09")).toBe("09/03/2026");
     expect(formatarData("2026-03-09T10:00:00Z")).toBe("09/03/2026");
     expect(formatarDiaMes("2026-03-09")).toBe("09/03");

@@ -7,7 +7,7 @@ import { BlocoRendaFixa, TabelaLancamentos } from "@/components/carteira/detalhe
 import { ConfirmarExclusao } from "@/components/carteira/confirmar-exclusao";
 import { FormLancamento } from "@/components/carteira/form-lancamento";
 import { FormPrecoManual } from "@/components/carteira/form-preco-manual";
-import { DistribuicaoClasses, EstadoVazio, ResumoCartoes, TabelaPosicoes, textoSelo } from "@/components/carteira/painel";
+import { DistribuicaoClasses, EstadoVazio, ResumoHero, TabelaPosicoes, textoSelo } from "@/components/carteira/painel";
 import type { EstadoCarteira } from "@/modules/carteira/acoes";
 import { posicaoSchema, linhaResumoSchema, instrumentoSchema, valorRendaFixaSchema, operacaoSchema } from "@/modules/carteira/tipos";
 
@@ -29,20 +29,20 @@ const resumo = (extra: Record<string, unknown> = {}) =>
 
 describe("Painel: totais vem do servidor, so formatados", () => {
   it("0,1 + 0,2 chega do servidor como 0.3 e aparece 0,30 (H-05.7)", () => {
-    render(<ResumoCartoes total={resumo({ valor_atual: 0.3, custo: 0.3, resultado: 0, custo_com_valor: 0.3 })} haEstimativa={false} />);
+    render(<ResumoHero total={resumo({ valor_atual: 0.3, custo: 0.3, resultado: 0, custo_com_valor: 0.3 })} haEstimativa={false} />);
     const valor = screen.getByText("Valor estimado da carteira").nextElementSibling;
     expect(nbsp(valor?.textContent ?? null)).toBe("R$ 0,30");
   });
 
   it("mostra avisos de posicoes desatualizadas, sem valor e estimativa", () => {
-    render(<ResumoCartoes total={resumo({ n_desatualizadas: 2, n_sem_valor: 1 })} haEstimativa />);
+    render(<ResumoHero total={resumo({ n_desatualizadas: 2, n_sem_valor: 1 })} haEstimativa />);
     expect(screen.getByText("Inclui 2 posições desatualizadas.")).toBeInTheDocument();
     expect(screen.getByText(/1 posição sem valor fica fora do total/)).toBeInTheDocument();
     expect(screen.getByText(/Inclui estimativas de renda fixa na curva/)).toBeInTheDocument();
   });
 
   it("resultado tem sinal em texto e seta, nao so cor", () => {
-    render(<ResumoCartoes total={resumo({ resultado: -20 })} haEstimativa={false} />);
+    render(<ResumoHero total={resumo({ resultado: -20 })} haEstimativa={false} />);
     expect(screen.getByText(/queda:/)).toBeInTheDocument();
   });
 
@@ -62,8 +62,8 @@ describe("Painel: totais vem do servidor, so formatados", () => {
     render(<DistribuicaoClasses resumo={linhas} />);
     const tabela = screen.getByRole("table", { name: /participação de cada tipo/i });
     expect(within(tabela).getAllByRole("columnheader").length).toBeGreaterThanOrEqual(3);
-    expect(nbsp(within(tabela).getByRole("row", { name: /Ações/ }).textContent)).toContain("90,0 %");
-    expect(nbsp(within(tabela).getByRole("row", { name: /CDB/ }).textContent)).toContain("10,0 %");
+    expect(nbsp(within(tabela).getByRole("row", { name: /Ações/ }).textContent)).toContain("90,0%");
+    expect(nbsp(within(tabela).getByRole("row", { name: /CDB/ }).textContent)).toContain("10,0%");
   });
 });
 
