@@ -1,8 +1,11 @@
 import { LogOut } from "lucide-react";
+import { cookies } from "next/headers";
 import { Botao } from "@/components/ui/botao";
 import { ICONE_PEQUENO } from "@/components/ui/icones";
+import { COOKIE_TEMA, lerTema } from "@/lib/tema";
 import { sair } from "@/modules/identidade/acoes";
 import { obterEmailDaSessao } from "@/server/sessao";
+import { AlternarTema } from "./alternar-tema";
 
 /**
  * Conta na barra superior: avatar com a inicial, e-mail (so texto, lido no servidor) e "Sair".
@@ -10,8 +13,10 @@ import { obterEmailDaSessao } from "@/server/sessao";
  */
 export async function Usuario() {
   const email = await obterEmailDaSessao();
+  const tema = lerTema((await cookies()).get(COOKIE_TEMA)?.value);
   return (
     <>
+      <AlternarTema inicial={tema} />
       {email ? (
         <div className="flex items-center gap-2.5 pr-1">
           <span

@@ -47,8 +47,8 @@ Roteiro para ver o PLUTOS funcionando no seu computador, com dados de exemplo. T
 | Detalhe do ativo | clique no codigo de um ativo (por exemplo, PETR4) na lista de posicoes | Os lancamentos do ativo e, nos ativos de preco manual, o campo para informar um preco novo. PETR4 tem compras e uma venda. |
 | Adicionar ativo | `/carteira/novo` | Formulario para lancar compras, vendas e aplicacoes. Experimente informar uma venda maior que a quantidade em carteira: o app recusa. |
 | Importar | `/carteira/importar` | Importacao de planilha CSV, com previa antes de gravar. |
-| Fontes e avisos | `/fontes-e-avisos` | De onde vem cada informacao e os avisos legais. Nao esta no menu: abra pelo endereco ou pelo link "Aviso completo" no rodape. |
-| Sair | `/` (Inicio) | O botao "Sair" so aparece na pagina inicial, nao nas telas da carteira. |
+| Fontes e avisos | `/fontes-e-avisos` | De onde vem cada informacao e os avisos legais. Esta no menu (ultimo item) e no link "Aviso completo" do rodape. |
+| Sair e tema | barra superior de todas as telas | O botao "Sair" fica na barra superior (no celular, so o icone). Ao lado dele, o botao de tema alterna Automatico, Claro e Escuro. |
 
 ### Como parar
 
