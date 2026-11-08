@@ -26,11 +26,11 @@ export default async function PaginaImportar() {
         acoes={{ analisar: analisarArquivoAcao, previa: previaImportacaoAcao, confirmar: confirmarImportacaoAcao, desfazer: desfazerImportacaoAcao }}
       />
       {recentes.length > 0 ? (
-        <section aria-labelledby="titulo-recentes" className="flex max-w-3xl flex-col gap-3 border-t border-border pt-6">
-          <h2 id="titulo-recentes" className="text-lg font-semibold">Importações recentes</h2>
-          <ul className="flex flex-col gap-3">
+        <section aria-labelledby="titulo-recentes" className="flex max-w-3xl flex-col gap-3 rounded-lg border border-border bg-surface p-5 shadow-card">
+          <h2 id="titulo-recentes" className="text-[1.0625rem] font-semibold">Importações recentes</h2>
+          <ul className="flex flex-col">
             {recentes.map((i) => (
-              <li key={i.id} className="flex flex-wrap items-start justify-between gap-3">
+              <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-3 first:border-t-0">
                 <span>
                   {formatarData(i.criado_em)}: {i.linhas_novas} novas, {i.linhas_existentes} já existentes
                 </span>

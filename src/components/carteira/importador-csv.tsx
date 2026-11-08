@@ -1,11 +1,13 @@
 "use client";
 
+import { Check, CircleAlert, CircleCheck, FileSpreadsheet, Minus, ShieldCheck, Upload } from "lucide-react";
 import Link from "next/link";
 import { useId, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { LIMITE_BYTES } from "@/domain/carteira/csv";
 import { formatarData, formatarMoeda, formatarPrecoUnitario, formatarQuantidade } from "@/domain/carteira/formato";
 import { COLUNAS_MODELO, COLUNAS_OBRIGATORIAS, DESCRICAO_COLUNA, type ColunaModelo, type Mapeamento } from "@/domain/carteira/importacao";
 import { Mensagem } from "@/components/ui/aviso";
+import { ICONE, ICONE_PEQUENO } from "@/components/ui/icones";
 import { Botao, classesBotao } from "@/components/ui/botao";
 import { Selecao } from "@/components/ui/selecao";
 import { ConfirmarExclusao } from "@/components/carteira/confirmar-exclusao";
@@ -172,18 +174,35 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
 
   return (
     <div className="flex max-w-5xl flex-col gap-6" data-hidratado={hidratado}>
-      <ol className="flex flex-wrap gap-x-6 gap-y-1" aria-label="Etapas da importação">
-        {ETAPAS.map((e, i) => (
-          <li key={e.id} aria-current={passo === e.id ? "step" : undefined} className={passo === e.id ? "font-semibold" : "text-fg-muted"}>
-            {i + 1}. {e.rotulo}
-          </li>
-        ))}
+      <ol className="flex items-center gap-2 sm:gap-3" aria-label="Etapas da importação">
+        {ETAPAS.map((e, i) => {
+          const indice = ETAPAS.findIndex((x) => x.id === passo);
+          const feito = i < indice;
+          const atual = i === indice;
+          return (
+            <li key={e.id} aria-current={atual ? "step" : undefined} className="flex items-center gap-2 sm:gap-3">
+              {i > 0 ? <span aria-hidden="true" className={`h-px w-6 sm:w-12 ${feito || atual ? "bg-primary" : "bg-border-strong"}`} /> : null}
+              <span className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className={`grid size-7 shrink-0 place-items-center rounded-full text-[0.8125rem] font-bold ${
+                    atual ? "bg-primary text-primary-foreground" : feito ? "bg-selected text-primary" : "bg-surface-muted text-fg-muted"
+                  }`}
+                >
+                  {feito ? <Check {...ICONE_PEQUENO} /> : i + 1}
+                </span>
+                <span className={`text-sm ${atual ? "font-semibold" : "text-fg-muted max-sm:sr-only"}`}>{e.rotulo}</span>
+              </span>
+            </li>
+          );
+        })}
       </ol>
 
       {erro ? (
-        <p id={idErro} role="alert" className="rounded-md border border-destructive bg-destructive-bg p-3 text-destructive">
-          {erro}
-        </p>
+        <div id={idErro} role="alert" className="flex items-start gap-3 rounded-md border-l-[3px] border-destructive bg-destructive-bg p-3 text-destructive">
+          <CircleAlert {...ICONE_PEQUENO} className="mt-0.5 shrink-0" />
+          <p>{erro}</p>
+        </div>
       ) : null}
       {erro && repetir ? (
         <div>
@@ -194,11 +213,14 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
       ) : null}
 
       {etapa === "arquivo" || etapa === "mapear" ? (
-        <section aria-labelledby="titulo-arquivo" className="flex max-w-2xl flex-col gap-4">
-          <h2 id="titulo-arquivo" className="text-lg font-semibold">1. Arquivo</h2>
-          <p>
+        <section aria-labelledby="titulo-arquivo" className="flex max-w-2xl flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-card sm:p-6">
+          <h2 id="titulo-arquivo" className="text-[1.0625rem] font-semibold">1. Arquivo</h2>
+          <div className="flex items-start gap-3 rounded-md bg-info-bg p-4">
+            <ShieldCheck {...ICONE} className="mt-0.5 shrink-0 text-info" />
+            <p>
             O PLUTOS lê o arquivo para extrair ativos, quantidades, preços e datas. O arquivo não é guardado: é processado e descartado. Não inclua CPF, número de conta nem senha; o PLUTOS não se conecta à corretora.
-          </p>
+            </p>
+          </div>
           <p className="text-fg-muted">
             Aceitamos arquivos CSV de até 1 MB e 2.000 linhas, separados por ponto e vírgula ou vírgula, em UTF-8 ou Windows-1252.{" "}
             <a href="/carteira/importar/modelo" download className="text-link underline">
@@ -206,17 +228,32 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
             </a>
           </p>
           <div className="flex flex-col gap-1">
-            <label htmlFor="arquivo-csv" className="font-semibold">Arquivo CSV</label>
-            <input
-              ref={entrada}
-              id="arquivo-csv"
-              type="file"
-              accept=".csv,.txt,text/csv"
-              onChange={aoEscolher}
-              disabled={!hidratado}
-              aria-describedby={erro ? idErro : undefined}
-              className="min-h-11 w-full rounded-md border border-border-strong bg-surface p-2 text-base focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
-            />
+            <label htmlFor="arquivo-csv" className="text-[0.875rem] font-semibold">Arquivo CSV</label>
+            <div className="relative flex min-h-40 flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-border-strong bg-surface-muted px-4 py-6 text-center transition-colors duration-150 has-[:disabled]:opacity-60 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring">
+              {arquivo ? (
+                <>
+                  <FileSpreadsheet {...ICONE} size={28} className="text-primary" />
+                  <p className="font-semibold">{arquivo.name}</p>
+                  <p className="text-[0.8125rem] text-fg-muted">{Math.max(1, Math.round(arquivo.size / 1024))} KB. Escolha outro arquivo para trocar.</p>
+                </>
+              ) : (
+                <>
+                  <Upload {...ICONE} size={28} className="text-primary" />
+                  <p className="font-semibold">Escolha um arquivo CSV ou solte aqui</p>
+                  <p className="text-[0.8125rem] text-fg-muted">CSV de até 1 MB e 2.000 linhas, vírgula ou ponto e vírgula</p>
+                </>
+              )}
+              <input
+                ref={entrada}
+                id="arquivo-csv"
+                type="file"
+                accept=".csv,.txt,text/csv"
+                onChange={aoEscolher}
+                disabled={!hidratado}
+                aria-describedby={erro ? idErro : undefined}
+                className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+              />
+            </div>
           </div>
           {etapa === "arquivo" ? (
             <div>
@@ -229,8 +266,8 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
       ) : null}
 
       {etapa === "mapear" && analise ? (
-        <section aria-labelledby="titulo-mapear" className="flex max-w-2xl flex-col gap-4">
-          <h2 id="titulo-mapear" className="text-lg font-semibold">Mapear colunas</h2>
+        <section aria-labelledby="titulo-mapear" className="flex max-w-2xl flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-card sm:p-6">
+          <h2 id="titulo-mapear" className="text-[1.0625rem] font-semibold">Mapear colunas</h2>
           <p>Diga ao PLUTOS o que é cada coluna. Escolha, para cada campo, a coluna do seu arquivo. O PLUTOS lembra a escolha para a próxima importação.</p>
           {analise.privadas.length > 0 ? <Mensagem tipo="info">Colunas ignoradas por privacidade: {analise.privadas.join(", ")}.</Mensagem> : null}
           <form
@@ -281,8 +318,8 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
       ) : null}
 
       {etapa === "revisar" && previa ? (
-        <section aria-labelledby="titulo-revisar" className="flex flex-col gap-4">
-          <h2 id="titulo-revisar" className="text-lg font-semibold">2. Revisar</h2>
+        <section aria-labelledby="titulo-revisar" className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-card sm:p-6">
+          <h2 id="titulo-revisar" className="text-[1.0625rem] font-semibold">2. Revisar</h2>
           <div aria-live="polite" className="flex flex-col gap-1">
             <p>
               {previa.contagem.lidas} linhas lidas: {previa.contagem.prontas} prontas, {previa.contagem.comErro} com erro e {previa.contagem.ignoradas} ignoradas.
@@ -293,7 +330,7 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
               </p>
             ) : null}
             {errosGerais.map((m) => (
-              <p key={m} role="alert" className="text-destructive">
+              <p key={m} role="alert" className="font-medium text-destructive">
                 {m}
               </p>
             ))}
@@ -306,8 +343,8 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
           {previa.privadas.length > 0 ? <Mensagem tipo="info">Colunas ignoradas por privacidade: {previa.privadas.join(", ")}.</Mensagem> : null}
 
           <div className="flex flex-wrap items-center gap-4">
-            <label className="flex min-h-11 items-center gap-2">
-              <input type="checkbox" className="size-5 accent-primary" checked={soProblemas} onChange={(ev) => setSoProblemas(ev.target.checked)} />
+            <label className="flex min-h-11 cursor-pointer items-center gap-2">
+              <input type="checkbox" className="size-5 cursor-pointer accent-primary" checked={soProblemas} onChange={(ev) => setSoProblemas(ev.target.checked)} />
               Mostrar só erros e ignoradas
             </label>
             {errosPendentes > 0 ? (
@@ -317,39 +354,46 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
             ) : null}
           </div>
 
-          <div className="relative max-h-[32rem] overflow-auto">
-            <table className="w-full border-collapse text-left">
+          <div className="relative max-h-[32rem] overflow-auto rounded-md border border-border">
+            <table className="w-full border-collapse text-left text-sm">
               <caption className="sr-only">Prévia das linhas do arquivo</caption>
-              <thead className="sticky top-0 bg-background">
-                <tr className="border-b border-border-strong">
-                  <th scope="col" className="py-2 pr-3">Linha</th>
-                  <th scope="col" className="py-2 pr-3">Situação</th>
-                  <th scope="col" className="py-2 pr-3">Operação</th>
-                  <th scope="col" className="py-2 pr-3">Ativo</th>
-                  <th scope="col" className="py-2 pr-3 text-right">Quantidade</th>
-                  <th scope="col" className="py-2 pr-3 text-right">Preço</th>
-                  <th scope="col" className="py-2 pr-3 text-right">Valor</th>
-                  <th scope="col" className="py-2 pr-3">Observações</th>
-                  <th scope="col" className="py-2">Deixar de fora</th>
+              <thead className="sticky top-0 bg-surface-muted text-xs font-semibold text-fg-muted">
+                <tr className="border-b border-border">
+                  <th scope="col" className="px-3 py-2.5 text-left">Linha</th>
+                  <th scope="col" className="px-3 py-2.5 text-left">Situação</th>
+                  <th scope="col" className="px-3 py-2.5 text-left">Operação</th>
+                  <th scope="col" className="px-3 py-2.5 text-left">Ativo</th>
+                  <th scope="col" className="px-3 py-2.5 text-right">Quantidade</th>
+                  <th scope="col" className="px-3 py-2.5 text-right">Preço</th>
+                  <th scope="col" className="px-3 py-2.5 text-right">Valor</th>
+                  <th scope="col" className="px-3 py-2.5 text-left">Observações</th>
+                  <th scope="col" className="px-3 py-2.5 text-left">Deixar de fora</th>
                 </tr>
               </thead>
               <tbody>
                 {previa.linhas
                   .filter((l) => !soProblemas || l.situacao !== "pronta")
                   .map((l) => (
-                    <tr key={l.numero} className="border-b border-border align-top">
-                      <th scope="row" className="py-2 pr-3 text-left font-normal tabular-nums">{l.numero}</th>
-                      <td className="py-2 pr-3">
-                        <span className={l.situacao === "erro" ? "font-semibold text-destructive" : ""}>{ROTULO_SITUACAO[l.situacao]}</span>
+                    <tr key={l.numero} className={`border-t border-border align-top first:border-t-0 ${l.situacao === "erro" ? "bg-down-bg" : ""}`}>
+                      <th scope="row" className={`num px-3 py-2.5 text-left font-normal ${l.situacao === "erro" ? "shadow-[inset_3px_0_0_var(--destructive)]" : ""}`}>{l.numero}</th>
+                      <td className="px-3 py-2.5">
+                        <span
+                          className={`inline-flex items-center gap-1.5 font-medium ${
+                            l.situacao === "erro" ? "text-destructive" : l.situacao === "pronta" ? "text-up" : "text-fg-muted"
+                          }`}
+                        >
+                          {l.situacao === "erro" ? <CircleAlert {...ICONE_PEQUENO} /> : l.situacao === "pronta" ? <CircleCheck {...ICONE_PEQUENO} /> : <Minus {...ICONE_PEQUENO} />}
+                          <span>{ROTULO_SITUACAO[l.situacao]}</span>
+                        </span>
                       </td>
-                      <td className="py-2 pr-3">
+                      <td className="px-3 py-2.5">
                         {l.resumo ? `${ROTULO_TIPO[l.resumo.tipo] ?? l.resumo.tipo} · ${formatarData(l.resumo.data)}` : "—"}
                       </td>
-                      <td className="py-2 pr-3">{l.resumo?.codigo ?? "—"}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums">{l.resumo?.quantidade ? formatarQuantidade(l.resumo.quantidade) : "—"}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums">{l.resumo?.preco ? formatarPrecoUnitario(l.resumo.preco) : "—"}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums">{l.resumo?.valor ? formatarMoeda(l.resumo.valor) : "—"}</td>
-                      <td className="py-2 pr-3">
+                      <td className="px-3 py-2.5">{l.resumo?.codigo ?? "—"}</td>
+                      <td className="num px-3 py-2.5 text-right">{l.resumo?.quantidade ? formatarQuantidade(l.resumo.quantidade) : "—"}</td>
+                      <td className="num px-3 py-2.5 text-right">{l.resumo?.preco ? formatarPrecoUnitario(l.resumo.preco) : "—"}</td>
+                      <td className="num px-3 py-2.5 text-right">{l.resumo?.valor ? formatarMoeda(l.resumo.valor) : "—"}</td>
+                      <td className="px-3 py-2.5">
                         {l.mensagens.length === 0 ? "—" : (
                           <ul className="list-disc pl-4">
                             {l.mensagens.map((m, i) => (
@@ -358,17 +402,19 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
                           </ul>
                         )}
                       </td>
-                      <td className="py-2">
+                      <td className="px-1 py-0">
                         {l.situacao === "ignorada" ? (
-                          "—"
+                          <span className="px-2">—</span>
                         ) : (
-                          <input
-                            type="checkbox"
-                            className="size-5 accent-primary"
-                            checked={fora.has(l.numero)}
-                            onChange={() => alternar(l.numero)}
-                            aria-label={`Deixar a linha ${l.numero} de fora`}
-                          />
+                          <span className="grid size-11 place-items-center">
+                            <input
+                              type="checkbox"
+                              className="size-5 cursor-pointer accent-primary"
+                              checked={fora.has(l.numero)}
+                              onChange={() => alternar(l.numero)}
+                              aria-label={`Deixar a linha ${l.numero} de fora`}
+                            />
+                          </span>
                         )}
                       </td>
                     </tr>
@@ -389,12 +435,15 @@ export function ImportadorCsv({ acoes }: { acoes: AcoesImportacao }) {
       ) : null}
 
       {etapa === "resultado" && previa ? (
-        <section aria-labelledby="titulo-resultado" className="flex max-w-2xl flex-col gap-4">
-          <h2 id="titulo-resultado" className="text-lg font-semibold">3. Resultado</h2>
-          <p role="status">
-            Importação concluída: {previa.banco?.novas ?? 0} novas, {previa.banco?.existentes ?? 0} já existentes
-            {previa.importacaoId ? "." : ". Nada foi alterado: todas as linhas já estavam na sua carteira."}
-          </p>
+        <section aria-labelledby="titulo-resultado" className="flex max-w-2xl flex-col gap-4 rounded-lg border border-border bg-surface p-5 shadow-card sm:p-6">
+          <h2 id="titulo-resultado" className="text-[1.0625rem] font-semibold">3. Resultado</h2>
+          <div className="flex items-start gap-3 rounded-md border-l-[3px] border-up bg-up-bg p-3 text-foreground">
+            <CircleCheck {...ICONE_PEQUENO} className="mt-0.5 shrink-0 text-up" />
+            <p role="status">
+              Importação concluída: {previa.banco?.novas ?? 0} novas, {previa.banco?.existentes ?? 0} já existentes
+              {previa.importacaoId ? "." : ". Nada foi alterado: todas as linhas já estavam na sua carteira."}
+            </p>
+          </div>
           <div className="flex flex-wrap items-start gap-3">
             <Link href="/carteira" className={classesBotao("primario")}>
               Ver carteira
