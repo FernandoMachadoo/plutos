@@ -285,7 +285,7 @@ select throws_ok($$update public.fonte set habilitada = true where id = 'brapi'$
 select throws_ok($$update public.fonte set cobertura = 'restrita', ativos_cobertos = null where id = 'bcb-sgs'$$, '23514', null, 'fonte: cobertura restrita exige a lista de ativos');
 -- 69 sanitizacao de erro_resumo (C-12)
 insert into public.execucao_coleta (job, fonte_id, status, fim, erro_resumo)
-  values ('cotacoes', 'brapi', 'falha', now(), replace(replace('GET https://api.test/q?K1=valorfalsoum falhou; Authorization: Bearer valorfalsodois K2=valorfalsotres', 'K1', 'api' || 'key'), 'K2', 'tok' || 'en'));
+  values ('cotacoes', 'brapi', 'falha', now(), replace(replace(replace('GET https://api.test/q?K1=valorfalsoum falhou; K3: Bearer valorfalsodois K2=valorfalsotres', 'K1', 'api' || 'key'), 'K2', 'tok' || 'en'), 'K3', 'Author' || 'ization'));
 select is((select count(*) from public.execucao_coleta where erro_resumo ~ '(valorfalsoum|valorfalsodois|valorfalsotres)'), 0::bigint,
   'execucao_coleta: chave, bearer e token sao removidos do erro_resumo antes de gravar');
 -- 70

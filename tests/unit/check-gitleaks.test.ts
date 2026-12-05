@@ -75,7 +75,8 @@ describe("check:gitleaks - localizar e montar argumentos", () => {
 
 // Integracao com o binario real e um repositorio git temporario. Sem o binario o bloco e
 // pulado de forma visivel (skipped no relatorio do Vitest); o CI instala o gitleaks.
-describe.skipIf(!binario)("check:gitleaks - binario real", () => {
+// git + binario externo: sob carga passa de 5 s. So o prazo e maior; as asseveracoes sao as mesmas.
+describe.skipIf(!binario)("check:gitleaks - binario real", { timeout: 30_000 }, () => {
   const alfabeto = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
   const aleatorio = (n: number) => Array.from({ length: n }, () => alfabeto[randomInt(alfabeto.length)]).join("");
   // Token no formato de PAT do GitHub, montado em runtime (nao existe no repositorio).

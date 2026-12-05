@@ -25,3 +25,17 @@ playwright-report/
 
 # Capturas de tela dos E2E (geradas)
 tests/e2e/capturas/
+
+# Coleta de dados (M2): segredos, arquivos de entrada, logs e backups ficam FORA do repositorio
+# (PLUTOS_DADOS_DIR, padrao PLUTOS em LOCALAPPDATA); estes padroes sao a segunda barreira (SEG-48)
+*.token
+*.cred
+segredos/
+entrada/
+# arquivos de dados da B3 nas duas grafias, sem esconder o codigo do importador (cotahist.mjs)
+[Cc][Oo][Tt][Aa][Hh][Ii][Ss][Tt]_*
+[Cc][Oo][Tt][Aa][Hh][Ii][Ss][Tt]*.[Tt][Xx][Tt]
+*.zip
+logs/
+backup/
+PLUTOS_DADOS_DIR/

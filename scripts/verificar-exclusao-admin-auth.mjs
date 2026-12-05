@@ -11,9 +11,11 @@ import { execSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { alvoLocal } from "./alvo-local.mjs";
 import { assegurarBancoLocal } from "./carregar-series-bcb.mjs";
 
-const CONTAINER = "supabase_db_plutos";
+const ALVO = alvoLocal();
+const CONTAINER = ALVO.containerDb;
 const ARQUIVO_SQL = fileURLToPath(new URL("./sql/exclusao-admin-auth.test.sql", import.meta.url));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -75,7 +77,7 @@ function linhasDoMembro(id) {
 }
 
 function lerAmbiente() {
-  const saida = execSync("npx supabase status -o json", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+  const saida = execSync(ALVO.comandoStatus, {encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
   const json = JSON.parse(saida.slice(saida.indexOf("{")));
   const api = new URL(json.API_URL);
   if (!["127.0.0.1", "localhost"].includes(api.hostname)) throw new Error("recusado: a API do Supabase nao e local");

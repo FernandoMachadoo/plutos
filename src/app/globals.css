@@ -290,6 +290,54 @@ body {
   animation: plutos-pulso 1.6s ease-in-out infinite;
 }
 
+/*
+ * Grafico do historico (m2-telas-mercado.md, 6.2 e 8.4). Troca de periodo sem JavaScript: os tres periodos
+ * ficam no HTML e os radios nativos escolhem o visivel. `span.painel-*` e o contador da legenda (em linha).
+ */
+.periodos .painel-periodo {
+  display: none;
+}
+.periodos:has(input[name="periodo"][value="1m"]:checked) .painel-1m,
+.periodos:has(input[name="periodo"][value="3m"]:checked) .painel-3m,
+.periodos:has(input[name="periodo"][value="desde-inicio"]:checked) .painel-desde-inicio {
+  display: block;
+}
+.periodos:has(input[name="periodo"][value="1m"]:checked) span.painel-1m,
+.periodos:has(input[name="periodo"][value="3m"]:checked) span.painel-3m,
+.periodos:has(input[name="periodo"][value="desde-inicio"]:checked) span.painel-desde-inicio {
+  display: inline;
+}
+/* A figura e uma coluna com espacamento: "block" apagaria o gap e colaria a legenda no desenho. */
+.periodos:has(input[name="periodo"][value="1m"]:checked) figure.painel-1m,
+.periodos:has(input[name="periodo"][value="3m"]:checked) figure.painel-3m,
+.periodos:has(input[name="periodo"][value="desde-inicio"]:checked) figure.painel-desde-inicio {
+  display: flex;
+}
+
+/* Linha do grafico: espessura constante mesmo com preserveAspectRatio="none". */
+.grafico-linha {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.grafico-area {
+  fill: var(--primary);
+  fill-opacity: 0.08;
+  stroke: none;
+}
+.grafico-grade {
+  stroke: var(--border);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+@media (forced-colors: active) {
+  .grafico-linha {
+    stroke: CanvasText;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

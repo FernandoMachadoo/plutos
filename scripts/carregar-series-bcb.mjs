@@ -14,6 +14,7 @@
 // Idempotente: upsert por (serie, data_ref); reexecutar nao duplica. --dry-run valida e nao grava.
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { alvoLocal } from "./alvo-local.mjs";
 
 export const SERIES = Object.freeze([
   Object.freeze({ serie: "cdi", codigo: 12, periodicidade: "diaria", min: 0, max: 1 }),
@@ -24,7 +25,6 @@ export const SERIES = Object.freeze([
 export const BASE_URL = "https://api.bcb.gov.br/dados/serie";
 export const FONTE = "bcb-sgs";
 export const INICIO_PADRAO = "2024-01-01"; // inicio da cobertura do calendario de feriados
-const CONTAINER_PADRAO = "supabase_db_plutos";
 const TOLERANCIA_DEFASAGEM_DIARIA = 5; // dias uteis finais sem publicacao ainda explicaveis
 const TOLERANCIA_DEFASAGEM_MENSAL = 2; // meses finais sem publicacao
 const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -309,8 +309,8 @@ async function baixarJanela(fetchFn, codigo, janela, tentativas = 3) {
 }
 
 // ---------------------------------------------------------------- CLI
-export function lerArgumentos(argv) {
-  const opc = { dryRun: false, inicio: INICIO_PADRAO, fim: null, container: CONTAINER_PADRAO };
+export function lerArgumentos(argv, env = process.env) {
+  const opc = { dryRun: false, inicio: INICIO_PADRAO, fim: null, container: alvoLocal(env).containerDb };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--dry-run") opc.dryRun = true;
@@ -331,7 +331,7 @@ export async function main(argv, deps = {}) {
   const log = deps.log ?? ((m) => console.log(m));
   const hoje = deps.hoje ?? hojeSaoPaulo();
 
-  const opc = lerArgumentos(argv);
+  const opc = lerArgumentos(argv, env);
   const fim = opc.fim ?? hoje;
   if (!utc(opc.inicio) || !utc(fim)) throw new Error("--inicio e --fim devem ser datas AAAA-MM-DD validas");
   if (opc.inicio < "2000-01-01") throw new Error("--inicio anterior a 2000-01-01 nao e suportado (faixas de validacao)");

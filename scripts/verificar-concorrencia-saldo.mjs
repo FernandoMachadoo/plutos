@@ -8,9 +8,10 @@
 // Os dados de teste usam um usuario proprio e sao apagados no fim (cascata).
 import { spawn, spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { alvoLocal } from "./alvo-local.mjs";
 import { assegurarBancoLocal } from "./carregar-series-bcb.mjs";
 
-const CONTAINER = "supabase_db_plutos";
+const CONTAINER = alvoLocal().containerDb;
 const MEMBRO = "f9000000-0000-0000-0000-0000000000f9";
 const INSTRUMENTO = "f9000000-0000-0000-0000-0000000000a9";
 

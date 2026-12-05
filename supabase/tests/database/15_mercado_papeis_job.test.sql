@@ -3,7 +3,7 @@
 -- TRUNCATE, DDL nem UPDATE em fonte; idempotente; barreiras de plausibilidade no BANCO. job_ml e job_manutencao: minimo.
 -- SET ROLE exige que o executor seja membro com SET: concedido so dentro desta transacao (desfeito no rollback).
 begin;
-select plan(93);
+select plan(101);
 
 grant job_coleta to postgres with set true;
 grant job_ml to postgres with set true;
@@ -157,6 +157,14 @@ select throws_ok($$insert into public.fonte (id, nome) values ('falsa', 'Falsa')
 -- 28 noticia nao e reescrita
 select throws_ok($$update public.noticia set titulo = 'x'$$, '42501', null, 'job_coleta nao altera noticia ja gravada');
 select throws_ok($$update public.execucao_coleta set job = 'outro'$$, '42501', null, 'job_coleta nao altera o job de uma execucao');
+-- SEC-M2-01: nenhum coletor grava evento_capital/provento; sem a permissao, a quarentena nao e contornada por um evento forjado
+select throws_ok($$insert into public.evento_capital (ativo_id, tipo, data_com, fator, fonte_id)
+  values ('c1000000-0000-0000-0000-000000000001', 'desdobramento', '2026-11-04', 2.5, 'brapi')$$, '42501', null, 'SEC-M2-01: job_coleta nao insere evento_capital');
+select throws_ok($$update public.evento_capital set fator = 9$$, '42501', null, 'SEC-M2-01: job_coleta nao altera evento_capital');
+select lives_ok($$select 1 from public.evento_capital$$, 'SEC-M2-01: job_coleta ainda le evento_capital (usado pelo gatilho de salto)');
+select throws_ok($$select 1 from public.provento$$, '42501', null, 'SEC-M2-01: job_coleta nao le provento');
+select throws_ok($$insert into public.provento default values$$, '42501', null, 'SEC-M2-01: job_coleta nao insere provento');
+select throws_ok($$update public.provento set coletado_em = now()$$, '42501', null, 'SEC-M2-01: job_coleta nao altera provento');
 -- 30 universo_coleta: so tickers distintos com posicao > 0 e das listas
 select results_eq($$select classe, codigo, origem from private.universo_coleta()$$,
   $$values ('acao'::text, 'VALE3'::text, 'carteira'::text), ('acao', 'WEGE3', 'lista')$$,
@@ -222,6 +230,9 @@ select lives_ok($$insert into public.execucao_coleta (job, fonte_id) values ('ts
 select lives_ok($$update public.execucao_coleta set status = 'ok', fim = now(), itens = 3, requisicoes = 3 where job = 'tst:cotacoes' and status = 'em_andamento'$$,
   'execucao_coleta: fecha a execucao');
 select is((select status from public.execucao_coleta where job = 'tst:cotacoes'), 'ok', 'execucao_coleta: status ok registrado');
+select results_eq($$with u as (update public.execucao_coleta set status = 'falha', erro_codigo = 'orfa' where job = 'tst:cotacoes' returning 1) select count(*)::int from u$$,
+  $$values (0)$$, 'SEC-M2-08: job_coleta nao reescreve execucao ja concluida');
+select is((select status from public.execucao_coleta where job = 'tst:cotacoes'), 'ok', 'SEC-M2-08: o historico concluido continua igual');
 select lives_ok($$insert into public.fonte_consumo (fonte_id, periodo_inicio, requisicoes) values ('brapi', '2026-11-01', 10)
   on conflict (fonte_id, periodo_inicio) do update set requisicoes = excluded.requisicoes$$, 'fonte_consumo: grava o contador');
 select lives_ok($$update public.fonte_consumo set requisicoes = 20$$, 'fonte_consumo: contador sobe');

@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { alvoLocal } from "../../scripts/alvo-local.mjs";
 import {
   apagarUsuario,
   consentir,
@@ -43,7 +44,7 @@ test.describe("acesso e identidade", () => {
     await expect(page).toHaveURL(/\/consentimento$/);
 
     await consentir(page);
-    await expect(page).toHaveURL(/127\.0\.0\.1:3000\/$/);
+    await expect(page).toHaveURL(`${alvoLocal().urlApp}/`);
     await expect(page.getByRole("heading", { level: 1, name: "Início" })).toBeVisible();
     await expect(page.getByText("Você está dentro.")).toBeVisible();
   });
@@ -114,18 +115,26 @@ test.describe("acesso e identidade", () => {
 
   test("titular unico recebe a mensagem de bloqueio ao excluir", async ({ page }) => {
     const membro = await novoMembroPronto(page, "titular");
+    // O cenario exige um UNICO titular: outros titulares do banco local (o usuario demo) saem do papel e voltam depois.
+    const outros = sql(`select id from public.membro where papel = 'titular' and id <> '${membro.id}'`).split(/\r?\n/).filter(Boolean);
+    const lista = outros.map((id) => `'${id}'`).join(",");
     sql(`update public.membro set papel = 'titular' where id = '${membro.id}'`);
+    if (lista) sql(`update public.membro set papel = 'familiar' where id in (${lista})`);
 
-    await page.getByRole("button", { name: "Excluir minha conta e meus dados" }).click();
-    await page.getByLabel("Digite sua senha para confirmar").fill(membro.senha);
-    await page.getByRole("checkbox", { name: /Entendo que, depois da exclusão/ }).check();
-    await page.getByRole("button", { name: "Excluir meus dados" }).click();
+    try {
+      await page.getByRole("button", { name: "Excluir minha conta e meus dados" }).click();
+      await page.getByLabel("Digite sua senha para confirmar").fill(membro.senha);
+      await page.getByRole("checkbox", { name: /Entendo que, depois da exclusão/ }).check();
+      await page.getByRole("button", { name: "Excluir meus dados" }).click();
 
-    await expect(
-      page.getByRole("alert").filter({ hasText: "Você é o único titular ativo do grupo" }),
-    ).toBeVisible();
-    await expect(page).not.toHaveURL(/aviso=conta-excluida/);
-    expect(await usuarioExiste(membro.id)).toBe(true);
+      await expect(
+        page.getByRole("alert").filter({ hasText: "Você é o único titular ativo do grupo" }),
+      ).toBeVisible();
+      await expect(page).not.toHaveURL(/aviso=conta-excluida/);
+      expect(await usuarioExiste(membro.id)).toBe(true);
+    } finally {
+      if (lista) sql(`update public.membro set papel = 'titular' where id in (${lista})`);
+    }
   });
 });
 

@@ -1,5 +1,5 @@
-# CI do PLUTOS. NAO EXECUTADO: o repositorio nao tem remoto (T-0004); este arquivo so
-# define o pipeline que sera usado quando houver GitHub. Nada aqui publica ou faz deploy.
+# CI do PLUTOS. NAO EXECUTADO ainda: o repositorio nao tem remoto. Os mesmos comandos
+# foram rodados localmente (2026-12-05). Nada aqui publica, envia artefato ou faz deploy.
 # Regras: permissoes minimas do GITHUB_TOKEN, actions fixadas por SHA (comentario com a
 # tag), sem segredos (o build usa apenas valores publicos ficticios), npm ci com lockfile.
 name: ci
@@ -42,6 +42,37 @@ jobs:
       # Bloqueador: vulnerabilidades de producao. As moderadas so de desenvolvimento
       # (cadeia do ESLint) sao acompanhadas a parte; nao usar `npm audit fix --force`.
       - run: npm audit --omit=dev
+
+  # Banco real (Supabase local no runner), pgTAP, testes de integracao e E2E, so com dados
+  # sinteticos. Nao usa segredo do repositorio: as chaves sao as locais, geradas pela CLI.
+  banco-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "26"
+          cache: npm
+      - run: npm ci
+      - name: Subir o Supabase local (banco criado do zero pelas migracoes)
+        run: npx supabase start -x vector,logflare,edge-runtime,imgproxy,studio,postgres-meta,realtime,storage-api,supavisor > /dev/null
+      - name: Exportar URL e chave publica locais
+        run: |
+          chave="$(npx supabase status -o env | sed -n 's/^ANON_KEY=//p' | tr -d '"')"
+          test -n "$chave"
+          echo "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$chave" >> "$GITHUB_ENV"
+      - run: npm run db:test
+      - run: npm test
+      - run: npm run seed:demo:completo
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Desligar o Supabase
+        if: always()
+        run: npx supabase stop --no-backup
 
   gitleaks:
     runs-on: ubuntu-latest

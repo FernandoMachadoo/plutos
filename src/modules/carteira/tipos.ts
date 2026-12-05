@@ -23,7 +23,7 @@ export const linhaResumoSchema = z.object({
 });
 export type LinhaResumo = z.infer<typeof linhaResumoSchema>;
 
-export const FONTES_VALOR = ["preco_manual", "sem_preco", "curva", "encerrada"] as const;
+export const FONTES_VALOR = ["preco_manual", "cotacao", "sem_preco", "curva", "encerrada"] as const;
 
 export const posicaoSchema = z.object({
   instrumento_id: z.uuid(),
@@ -43,6 +43,11 @@ export const posicaoSchema = z.object({
   estimativa: z.boolean(),
   vencido: z.boolean(),
   encerrada: z.boolean(),
+  /** Presentes (nao nulos) so quando fonte_valor = cotacao. Opcionais para aceitar respostas anteriores a migracao 9. */
+  cotacao_variacao_pct: numericoOuNulo.optional(),
+  cotacao_referencia_em: z.string().nullable().optional(),
+  cotacao_coletado_em: z.string().nullable().optional(),
+  cotacao_fonte_id: z.string().nullable().optional(),
 });
 export type Posicao = z.infer<typeof posicaoSchema>;
 

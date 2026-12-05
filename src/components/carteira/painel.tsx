@@ -7,6 +7,7 @@ import {
   Info,
   Minus,
   PenLine,
+  RefreshCw,
   TrendingUp,
   TriangleAlert,
   Wallet,
@@ -30,6 +31,7 @@ import { Dinheiro } from "@/components/ui/dinheiro";
 import { ICONE, ICONE_PEQUENO } from "@/components/ui/icones";
 import { agruparPosicoes, totalDoResumo, type Direcao, type Ordem } from "@/modules/carteira/painel";
 import type { LinhaResumo, Posicao } from "@/modules/carteira/tipos";
+import { SeloMercado, type SeloDados } from "@/components/mercado/selo-mercado";
 import { FUNDO_CLASSE } from "./cores";
 
 export type TomSelo = "neutro" | "info" | "alerta";
@@ -44,6 +46,9 @@ export function textoSelo(p: Pick<Posicao, "fonte_valor" | "data_valor" | "desat
       return p.desatualizada
         ? { texto: `Valor informado por você em ${formatarData(p.data_valor)} · desatualizado desde ${formatarDiaMes(p.data_valor)}`, tom: "alerta" }
         : { texto: `Valor informado por você em ${formatarData(p.data_valor)}`, tom: "neutro" };
+    case "cotacao":
+      // O texto de uma cotacao depende do relogio e da fonte: vem pronto do servidor (SeloMercado). Este e so o reserva.
+      return { texto: "Cotação automática", tom: "neutro" };
     case "sem_preco":
       return { texto: "Sem preço", tom: "alerta" };
     case "curva":
@@ -59,6 +64,8 @@ function iconeDoSelo(p: Pick<Posicao, "fonte_valor" | "desatualizada">) {
   switch (p.fonte_valor) {
     case "preco_manual":
       return p.desatualizada ? <Clock {...props} /> : <PenLine {...props} />;
+    case "cotacao":
+      return <RefreshCw {...props} />;
     case "sem_preco":
       return <TriangleAlert {...props} />;
     case "curva":
@@ -75,7 +82,8 @@ const CLASSE_SELO: Record<TomSelo, string> = {
 };
 
 /** Selo de procedencia em tres niveis: neutro sem caixa, informativo e alerta em pilula. */
-export function SeloValor({ posicao }: { posicao: Posicao }) {
+export function SeloValor({ posicao, seloMercado }: { posicao: Posicao; seloMercado?: SeloDados | undefined }) {
+  if (posicao.fonte_valor === "cotacao" && seloMercado) return <SeloMercado selo={seloMercado} />;
   const { texto, tom } = textoSelo(posicao);
   return (
     <span className={`inline-flex max-w-full items-start gap-1.5 text-xs font-medium leading-snug ${CLASSE_SELO[tom]}`}>
@@ -206,14 +214,28 @@ function Nota({ tom, icone: Icone, children }: { tom: "alerta" | "info"; icone: 
 export function ResumoHero({
   total,
   haEstimativa,
+  nCotacaoAtrasada = 0,
+  titular = false,
   children,
 }: {
   total: LinhaResumo;
   haEstimativa: boolean;
+  /** Posicoes com cotacao automatica atrasada (contagem vinda do servidor; mostra o horario na linha). */
+  nCotacaoAtrasada?: number;
+  /** So o titular ve o link para o status das fontes. */
+  titular?: boolean;
   children?: React.ReactNode;
 }) {
   const pct = total.resultado !== null && total.custo_com_valor !== null ? proporcaoPct(total.resultado, total.custo_com_valor, 2) : null;
-  const haNotas = total.n_desatualizadas > 0 || total.n_sem_valor > 0 || haEstimativa;
+  const haNotas = total.n_desatualizadas > 0 || total.n_sem_valor > 0 || haEstimativa || nCotacaoAtrasada > 0;
+  const linkStatus = titular ? (
+    <>
+      {" "}
+      <Link href="/status" className="font-medium text-link underline underline-offset-2">
+        Ver status das fontes
+      </Link>
+    </>
+  ) : null;
   return (
     <section aria-labelledby="titulo-resumo" className="flex flex-col gap-4">
       <h2 id="titulo-resumo" className="sr-only">
@@ -251,6 +273,13 @@ export function ResumoHero({
           {total.n_desatualizadas > 0 ? (
             <Nota tom="alerta" icone={Clock}>
               Inclui {total.n_desatualizadas} {total.n_desatualizadas === 1 ? "posição desatualizada" : "posições desatualizadas"}.
+              {linkStatus}
+            </Nota>
+          ) : null}
+          {nCotacaoAtrasada > 0 ? (
+            <Nota tom="alerta" icone={Clock}>
+              Inclui {nCotacaoAtrasada} {nCotacaoAtrasada === 1 ? "posição com cotação atrasada" : "posições com cotação atrasada"}.
+              {linkStatus}
             </Nota>
           ) : null}
           {total.n_sem_valor > 0 ? (
@@ -343,7 +372,7 @@ function CabecalhoOrdenavel({ rotulo, chave, ordem, dir, alinhar }: { rotulo: st
   );
 }
 
-function NomeAtivo({ p, selo = false }: { p: Posicao; selo?: boolean }) {
+function NomeAtivo({ p, selo = false, selos }: { p: Posicao; selo?: boolean; selos?: SelosPorInstrumento | undefined }) {
   return (
     <div className="grid justify-items-start gap-[3px]">
       <Link
@@ -354,21 +383,26 @@ function NomeAtivo({ p, selo = false }: { p: Posicao; selo?: boolean }) {
         {p.codigo}
       </Link>
       {p.nome && p.nome !== p.codigo ? <span className="text-[0.8125rem] font-normal text-fg-muted">{p.nome}</span> : null}
-      {selo ? <SeloValor posicao={p} /> : null}
+      {selo ? <SeloValor posicao={p} seloMercado={selos?.[p.instrumento_id]} /> : null}
     </div>
   );
 }
+
+/** Selos de cotacao automatica por instrumento, calculados no servidor com o relogio da requisicao. */
+export type SelosPorInstrumento = Readonly<Record<string, SeloDados>>;
 
 export function TabelaPosicoes({
   posicoes,
   resumo,
   ordem,
   dir,
+  selos,
 }: {
   posicoes: readonly Posicao[];
   resumo: readonly LinhaResumo[];
   ordem: Ordem;
   dir: Direcao;
+  selos?: SelosPorInstrumento | undefined;
 }) {
   const { grupos, encerradas } = agruparPosicoes(posicoes, resumo, ordem, dir);
   if (grupos.length === 0 && encerradas.length === 0) return null;
@@ -400,7 +434,7 @@ export function TabelaPosicoes({
             <ul>
               {g.posicoes.map((p) => (
                 <li key={p.instrumento_id} className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 border-t border-border px-5 py-3.5 first:border-t-0">
-                  <NomeAtivo p={p} selo />
+                  <NomeAtivo p={p} selo selos={selos} />
                   <div className="grid justify-items-end gap-0.5 text-sm">
                     <span className="num font-semibold">{formatarMoeda(p.valor_atual)}</span>
                     <Resultado valor={p.resultado} pct={p.resultado_pct} />
@@ -442,7 +476,7 @@ export function TabelaPosicoes({
               {g.posicoes.map((p) => (
                 <tr key={p.instrumento_id} className="border-t border-border align-top hover:bg-surface-muted">
                   <th scope="row" className="py-3 pl-5 pr-4 text-left font-normal">
-                    <NomeAtivo p={p} selo />
+                    <NomeAtivo p={p} selo selos={selos} />
                   </th>
                   <td className="num px-4 py-3.5 text-right">{ehRendaFixa(p.classe) ? "—" : formatarQuantidade(p.quantidade)}</td>
                   <td className="num px-4 py-3.5 text-right">{ehRendaFixa(p.classe) ? "—" : formatarPrecoUnitario(p.preco_medio)}</td>

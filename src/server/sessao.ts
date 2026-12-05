@@ -4,6 +4,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { decidirRota, type RotaDestino, type SituacaoAcesso } from "@/modules/identidade/estado";
 import { lerSituacaoAcesso } from "@/modules/identidade/servicos";
+import { lerPapelDoMembro, type Papel } from "@/modules/mercado/servicos";
 import { criarClienteServidor } from "./supabase";
 
 /**
@@ -43,4 +44,13 @@ export const obterEmailDaSessao = cache(async (): Promise<string | null> => {
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user?.email) return null;
   return data.user.email;
+});
+
+/**
+ * Papel do membro ("titular" | "familiar"), so para decidir o que MOSTRAR (item de menu, links do titular).
+ * A decisao de acesso aos dados operacionais e do banco (RLS e funcoes restritas ao titular). Deduplicado por requisicao.
+ */
+export const obterPapel = cache(async (): Promise<Papel | null> => {
+  const supabase = await criarClienteServidor();
+  return lerPapelDoMembro(supabase);
 });

@@ -61,6 +61,8 @@ export function GrupoRadio({
   defaultValue,
   erro,
   id,
+  radiogroup = false,
+  descricoes,
 }: {
   legenda: string;
   name: string;
@@ -70,9 +72,17 @@ export function GrupoRadio({
   onChange?: (v: string) => void;
   erro?: string | undefined;
   id: string;
+  /** Expoe o conjunto como radiogroup (o fieldset ja agrupa; o papel explicito ajuda leitores e testes). */
+  radiogroup?: boolean;
+  /** id do elemento que descreve cada opcao (aria-describedby do radio), por valor. */
+  descricoes?: Readonly<Record<string, string>>;
 }) {
   return (
-    <fieldset className="flex min-w-0 flex-col gap-1.5" aria-describedby={erro ? `${id}-erro` : undefined}>
+    <fieldset
+      className="flex min-w-0 flex-col gap-1.5"
+      aria-describedby={erro ? `${id}-erro` : undefined}
+      role={radiogroup ? "radiogroup" : undefined}
+    >
       <legend className="mb-1.5 text-[0.875rem] font-semibold">{legenda}</legend>
       <div className="inline-flex max-w-full flex-wrap gap-1 self-start rounded-md border border-border-strong bg-surface-muted p-0.5" id={id}>
         {opcoes.map((o) => (
@@ -82,6 +92,7 @@ export function GrupoRadio({
               name={name}
               value={o.valor}
               className="peer absolute inset-0 m-0 size-full cursor-pointer opacity-0"
+              aria-describedby={descricoes?.[o.valor]}
               {...(valor !== undefined
                 ? { checked: valor === o.valor, onChange: () => onChange?.(o.valor) }
                 : { defaultChecked: defaultValue === o.valor })}

@@ -11,9 +11,12 @@ export function Coluna({
   titulo,
   largura = "estreita",
   semAviso = false,
+  carregando = false,
   children,
 }: {
   titulo: string;
+  /** Esqueleto de carregamento: sem h1 (o titulo so aparece com a tela pronta) e com aria-busy. */
+  carregando?: boolean;
   /** "leitura" para textos longos (consentimento). */
   largura?: "estreita" | "leitura";
   /** Quando o corpo da tela ja traz o aviso completo. */
@@ -41,8 +44,12 @@ export function Coluna({
       </header>
 
       <div className="flex min-w-0 flex-col px-4 py-8 sm:px-8 lg:min-h-dvh lg:px-14 lg:py-14">
-        <main id="conteudo" className={`mx-auto flex w-full flex-1 flex-col justify-center gap-5 ${largura === "leitura" ? "max-w-[640px]" : "max-w-[420px]"}`}>
-          <h1 className="text-2xl font-[650] leading-tight tracking-[-0.015em]">{titulo}</h1>
+        <main id="conteudo" aria-busy={carregando || undefined} className={`mx-auto flex w-full flex-1 flex-col justify-center gap-5 ${largura === "leitura" ? "max-w-[640px]" : "max-w-[420px]"}`}>
+          {carregando ? (
+            <div aria-hidden="true" className="esqueleto h-8 w-40 rounded-md" />
+          ) : (
+            <h1 className="text-2xl font-[650] leading-tight tracking-[-0.015em]">{titulo}</h1>
+          )}
           {children}
         </main>
         {semAviso ? null : (

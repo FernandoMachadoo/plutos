@@ -1,3 +1,4 @@
+import { AnuncioCarregando } from "@/components/layout/esqueleto";
 import { Pagina, type ItemNav } from "@/components/layout/pagina";
 
 /**
@@ -8,9 +9,7 @@ import { Pagina, type ItemNav } from "@/components/layout/pagina";
 export function Carregando({ atual }: { atual: ItemNav }) {
   return (
     <Pagina titulo="" atual={atual} carregando>
-      <p role="status" className="sr-only">
-        Carregando…
-      </p>
+      <AnuncioCarregando />
       <div aria-hidden="true" className="grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <div className="esqueleto h-[200px] rounded-xl" />
         <div className="esqueleto h-[200px] rounded-lg" />

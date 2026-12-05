@@ -1,21 +1,20 @@
 import { execFileSync, execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
+import { alvoLocal } from "../../../scripts/alvo-local.mjs";
 
 /**
- * Apoio dos E2E. Tudo aponta para o ambiente LOCAL (Supabase em 127.0.0.1).
- * A chave de servico e lida de `supabase status` e fica so em memoria:
+ * Apoio dos E2E. Tudo aponta para o ambiente LOCAL (Supabase em 127.0.0.1; portas e projeto em
+ * scripts/alvo-local.mjs). A chave de servico e lida de `supabase status` e fica so em memoria:
  * nunca e gravada nem impressa.
  */
-const API = "http://127.0.0.1:54321";
-const MAILPIT = "http://127.0.0.1:54324/api/v1";
-const CONTAINER_DB = "supabase_db_plutos";
+const { urlApi: API, urlMailpit: MAILPIT, containerDb: CONTAINER_DB, comandoStatus } = alvoLocal();
 
 let chaveServico: string | undefined;
 
 function lerChaveServico(): string {
   if (chaveServico) return chaveServico;
-  const saida = execSync("npx supabase status -o json", {
+  const saida = execSync(comandoStatus, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
     windowsHide: true,

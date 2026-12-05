@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Aviso } from "@/components/ui/aviso";
 import { ICONE_PEQUENO } from "@/components/ui/icones";
+import { AvisoDemonstracao } from "./aviso-demonstracao";
 import { Marca } from "./marca";
 import { NavPrincipal, type ItemNav } from "./nav-principal";
 import { Usuario } from "./usuario";
@@ -41,7 +42,7 @@ export function Pagina({
         <div className="hidden px-2.5 pb-[22px] pt-1.5 text-[1.0625rem] lg:block">
           <Marca escura />
         </div>
-        <NavPrincipal atual={atual} />
+        <NavPrincipal atual={atual} carregando={carregando} />
       </aside>
 
       <div className="min-w-0 pb-[calc(84px+env(safe-area-inset-bottom))] lg:pb-0">
@@ -72,7 +73,10 @@ export function Pagina({
             </div>
             {acoes ? <div className="flex w-full flex-wrap gap-2.5 sm:w-auto">{acoes}</div> : null}
           </div>
-          <div className="flex flex-col gap-5">{children}</div>
+          <div className="flex flex-col gap-5">
+            {carregando ? null : <AvisoDemonstracao />}
+            {children}
+          </div>
         </main>
 
         {semAviso ? null : (

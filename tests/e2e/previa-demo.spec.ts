@@ -1,14 +1,22 @@
 import { expect, test, type Page } from "@playwright/test";
-import { entrarComSenha } from "./helpers/ambiente";
+import { entrarComSenha, sql } from "./helpers/ambiente";
 import { reais, semViolacoesAxe } from "./helpers/carteira";
+import { centavos, EMAIL_DEMO as EMAIL, emReaisTexto, lerPainelDemo, SENHA_DEMO as SENHA } from "./helpers/demo";
 
 /**
  * Smoke da previa local (README, "Previa local"): entra como usuario demo ja semeado
- * (npm run seed:demo) e confere painel, avisos e telas. NAO cria nem apaga o usuario demo.
+ * (npm run seed:demo ou seed:demo:completo) e confere painel, avisos e telas. NAO cria nem apaga o usuario demo.
  * Tudo local; os dados sao ficticios.
+ *
+ * Independente da data: custos e posicoes a preco informado sao constantes do seed; a renda fixa na curva rende
+ * todo dia util, entao o esperado da tela vem das RPCs reais lidas na hora, com as somas refeitas aqui em
+ * centavos exatos e o prefixado conferido tambem numa data fixa.
  */
-const EMAIL = "demo@plutos.local";
-const SENHA = ["Demo", "Plutos", "2026"].join("-") + "!";
+const CDB_PRE = "CDB Prefixado 12,5% a.a.";
+const RENDA_FIXA = ["CDB Banco Exemplo 110% CDI", CDB_PRE, "LCI Banco Exemplo 95% CDI", "Tesouro IPCA+ 2035"];
+/** Quantidade x preco informado pelo seed (nao muda com o dia). */
+const VALORES_FIXOS: Record<string, string> = { PETR4: "4158.00", VALE3: "5530.00", ITUB4: "7690.00", "11222333000181": "1965.36" };
+const CUSTO_TOTAL = "43930.39";
 
 const LARGURAS = [360, 1280] as const;
 
@@ -28,13 +36,34 @@ test.describe("previa local com o usuario demo", () => {
     await capturar(page, "inicio");
     await semViolacoesAxe(page, "inicio (demo)");
 
+    // Esperado: banco agora + constantes que nao dependem da data.
+    const banco = lerPainelDemo();
+    expect(banco.total.n).toBe(8);
+    expect(centavos(banco.total.custo)).toBe(centavos(CUSTO_TOTAL));
+    for (const [codigo, valor] of Object.entries(VALORES_FIXOS)) {
+      expect(centavos(banco.posicoes.get(codigo)?.valor ?? "0"), codigo).toBe(centavos(valor));
+    }
+    for (const codigo of RENDA_FIXA) {
+      const p = banco.posicoes.get(codigo);
+      expect(centavos(p?.valor ?? "0") > centavos(p?.custo ?? "0"), `${codigo} rendeu`).toBe(true);
+    }
+    const soma = [...banco.posicoes.values()].reduce((s, p) => s + centavos(p.valor), 0n);
+    expect(centavos(banco.total.valor)).toBe(soma);
+    expect(centavos(banco.total.resultado)).toBe(soma - centavos(CUSTO_TOTAL));
+    // Prefixado numa data fixa: so calendario, sem series. Trava a conta da curva.
+    expect(
+      sql(
+        `select (public.valor_renda_fixa(i.id, date '2026-11-06')).valor_bruto from public.instrumento i join auth.users u on u.id = i.membro_id where u.email = '${EMAIL}' and i.codigo = '${CDB_PRE}'`,
+      ),
+    ).toBe("6173.29");
+
     // Painel
     await page.goto("/carteira");
     await expect(page.getByRole("heading", { level: 1, name: "Carteira" })).toBeVisible();
     const resumo = page.getByRole("region", { name: "Resumo da carteira" });
-    await expect(resumo).toContainText(reais("50.197,75"));
-    await expect(resumo).toContainText(reais("43.930,39"));
-    await expect(resumo).toContainText(reais("6.267,36"));
+    await expect(resumo).toContainText(reais(emReaisTexto(banco.total.valor)));
+    await expect(resumo).toContainText(reais(emReaisTexto(CUSTO_TOTAL)));
+    await expect(resumo).toContainText(reais(emReaisTexto(banco.total.resultado)));
     await expect(resumo.locator("dt", { hasText: "Posições" }).locator("xpath=following-sibling::dd")).toHaveText("8");
     // So o ITUB4 (preco manual de 30 dias atras) e desatualizado; as estimativas de renda fixa nao entram na contagem.
     await expect(resumo).toContainText("Inclui 1 posição desatualizada.");
@@ -52,6 +81,13 @@ test.describe("previa local com o usuario demo", () => {
     await expect(linha("PETR4")).toContainText("110");
     await expect(linha("VALE3")).toContainText("100");
     await expect(linha("ITUB4")).toContainText("200");
+    for (const [codigo, valor] of Object.entries(VALORES_FIXOS)) {
+      if (codigo === "11222333000181") continue; // o fundo aparece com o CNPJ formatado
+      await expect(linha(codigo)).toContainText(reais(emReaisTexto(valor)));
+    }
+    for (const codigo of RENDA_FIXA) {
+      await expect(linha(codigo)).toContainText(reais(emReaisTexto(banco.posicoes.get(codigo)?.valor ?? "0")));
+    }
 
     // Estimativa so nos pos-fixados / IPCA; prefixado fica "Na curva contratada"
     await expect(linha("CDB Banco Exemplo 110% CDI")).toContainText("Estimativa na curva");
@@ -113,6 +149,7 @@ test.describe("previa local com o usuario demo", () => {
   });
 
   test("a venda maior que a quantidade em carteira e recusada e o painel do demo nao muda", async ({ page }) => {
+    const antes = lerPainelDemo();
     await entrarComSenha(page, EMAIL, SENHA);
     await expect(page.getByText("Você está dentro.")).toBeVisible();
     await page.goto("/carteira/novo");
@@ -127,6 +164,8 @@ test.describe("previa local com o usuario demo", () => {
     await expect(page.getByRole("alert").or(page.getByText(/maior que|insuficiente|não .*permit|saldo/i)).first()).toBeVisible();
 
     await page.goto("/carteira");
-    await expect(page.getByRole("region", { name: "Resumo da carteira" })).toContainText(reais("50.197,75"));
+    const depois = lerPainelDemo();
+    expect(depois.total).toEqual(antes.total);
+    await expect(page.getByRole("region", { name: "Resumo da carteira" })).toContainText(reais(emReaisTexto(antes.total.valor)));
   });
 });

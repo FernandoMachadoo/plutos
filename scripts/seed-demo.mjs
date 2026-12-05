@@ -1,6 +1,10 @@
 // Seed de DEMONSTRACAO para a previa local do PLUTOS: cria (ou reaproveita) um usuario ficticio ATIVO que ja
 // aceitou o termo vigente e recria a carteira dele com dados de exemplo.
-//   node scripts/seed-demo.mjs        (ou: npm run seed:demo)
+//   node scripts/seed-demo.mjs            (ou: npm run seed:demo)           so o usuario demo e a carteira
+//   node scripts/seed-demo.mjs --completo (ou: npm run seed:demo:completo)  demonstracao inteira, OFFLINE:
+//     --series-sinteticas  grava series CDI/Selic/IPCA inventadas (dispensa carregar as do BCB)
+//     --mercado            grava o mercado ficticio (cotacoes, historico, noticias, status, lista)
+//     --titular            torna o usuario demo titular (mostra "Status das fontes")
 //
 // Somente LOCAL. Recusa rodar se NEXT_PUBLIC_SUPABASE_URL (do ambiente ou de .env.local) nao for
 // localhost/127.0.0.1/::1 e reaproveita as guardas de carregar-series-bcb.mjs (conteiner supabase_db_*, daemon
@@ -11,17 +15,19 @@
 // do usuario demo, entao RLS, CHECKs e o gatilho de saldo valem. Dinheiro fica em numeric no banco: nada e somado
 // em JS (os valores abaixo sao literais de texto repassados ao SQL).
 // Idempotente: reexecutar apaga so os instrumentos/operacoes/precos/importacoes do usuario demo e os recria;
-// outros usuarios nao sao tocados. Depende das series CDI/Selic/IPCA (node scripts/carregar-series-bcb.mjs).
+// outros usuarios nao sao tocados. Depende das series CDI/Selic/IPCA: reais (node scripts/carregar-series-bcb.mjs,
+// usa a internet) ou sinteticas (--series-sinteticas).
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { alvoLocal } from "./alvo-local.mjs";
 import { assegurarBancoLocal } from "./carregar-series-bcb.mjs";
+import { montarSqlMercado, montarSqlSeriesSinteticas, montarSqlTitular } from "./demo-mercado.mjs";
 
 export const DEMO_EMAIL = "demo@plutos.local";
 // Senha de demonstracao: fixa, ficticia e descartavel (so existe no banco local). Montada em partes para nao
 // parecer segredo real a varredores; e impressa de proposito.
 export const DEMO_SENHA = ["Demo", "Plutos", "2026"].join("-") + "!";
-const CONTAINER = "supabase_db_plutos";
 const HOSTS_LOCAIS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
 /** Lancamentos de exemplo (todos ficticios). Valores sao TEXTO, repassados como estao ao numeric do banco. */
@@ -183,15 +189,45 @@ commit;
 `;
 }
 
+/**
+ * Trava da demonstracao completa (SEC-P-03): ela grava series inventadas, fontes demo-* e torna titular uma conta de
+ * senha publica. Por isso so roda em banco sem contas alem da demo e das criadas pelos E2E. Sem opcao para forcar.
+ */
+export const SQL_GUARDA_BANCO_DESCARTAVEL = `
+do $guarda$
+begin
+  if exists (select 1 from auth.users u
+              where lower(coalesce(u.email, '')) <> ${aspas(DEMO_EMAIL)}
+                and lower(coalesce(u.email, '')) not like '%@e2e.plutos.test') then
+    raise exception 'recusado: este banco local tem outras contas; a demonstracao completa so roda em banco descartavel';
+  end if;
+end
+$guarda$;
+`;
+
+// ---------------------------------------------------------------- opcoes
+const OPCOES = Object.freeze({ "--series-sinteticas": "series", "--mercado": "mercado", "--titular": "titular" });
+
+/** Le as opcoes da linha de comando; --completo liga todas. Opcao desconhecida e erro (nada e gravado). */
+export function lerOpcoes(args = []) {
+  const o = { series: false, mercado: false, titular: false };
+  for (const a of args) {
+    if (a === "--completo") Object.assign(o, { series: true, mercado: true, titular: true });
+    else if (Object.hasOwn(OPCOES, a)) o[OPCOES[a]] = true;
+    else throw new Error(`opcao desconhecida: ${a} (use --completo, --series-sinteticas, --mercado ou --titular)`);
+  }
+  return o;
+}
+
 // ---------------------------------------------------------------- execucao
 function executarReal(cmd, args, input) {
   return spawnSync(cmd, args, { input, encoding: "utf8", timeout: 120000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
 }
 
-function psql(sql, executar) {
+function psql(container, sql, executar) {
   const r = executar(
     "docker",
-    ["exec", "-i", CONTAINER, "psql", "-U", "supabase_admin", "-d", "postgres", "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-f", "-"],
+    ["exec", "-i", container,"psql", "-U", "supabase_admin", "-d", "postgres", "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-f", "-"],
     sql,
   );
   if (r.status !== 0) {
@@ -206,26 +242,44 @@ export async function main(deps = {}) {
   const executar = deps.executar ?? executarReal;
   const log = deps.log ?? ((m) => console.log(m));
 
+  const opcoes = lerOpcoes(deps.args ?? []);
+
   // 1) Trava: so Supabase local.
   assegurarUrlLocal(lerUrlSupabase(env, deps.caminhoEnvLocal, deps.lerArquivo));
-  assegurarBancoLocal({ env, container: CONTAINER, executar });
+  const container = alvoLocal(env).containerDb;
+  assegurarBancoLocal({ env, container, executar });
 
-  // 2) Series de mercado.
-  const faltam = seriesFaltantes(psql(SQL_SERIES, executar));
+  if (opcoes.series || opcoes.mercado || opcoes.titular) psql(container, SQL_GUARDA_BANCO_DESCARTAVEL, executar);
+
+  // 2) Series de mercado (as sinteticas, se pedidas, nunca sobrescrevem as que ja existem).
+  if (opcoes.series) {
+    psql(container, montarSqlSeriesSinteticas(), executar);
+    log("Series CDI/Selic/IPCA SINTETICAS gravadas (valores inventados, so para demonstracao).");
+  }
+  const faltam = seriesFaltantes(psql(container, SQL_SERIES, executar));
   if (faltam.length > 0) {
     throw new Error(
-      `faltam as series ${faltam.join(", ")} no banco local. Rode primeiro: node scripts/carregar-series-bcb.mjs (e depois este comando de novo)`,
+      `faltam as series ${faltam.join(", ")} no banco local. Rode primeiro: node scripts/carregar-series-bcb.mjs (e depois este comando de novo) ou use --series-sinteticas (offline)`,
     );
   }
 
   // 3) Usuario e carteira de exemplo (uma transacao: ou tudo, ou nada).
-  psql(montarSql(), executar);
+  psql(container, montarSql(), executar);
   log(`Usuario demo pronto: ${DEMO_EMAIL}`);
   log(`Senha de demonstracao (local e descartavel): ${DEMO_SENHA}`);
   log(`${LANCAMENTOS.length} lancamentos e ${PRECOS.length} precos manuais gravados.`);
 
+  if (opcoes.titular) {
+    psql(container, montarSqlTitular(DEMO_EMAIL), executar);
+    log("Usuario demo marcado como titular.");
+  }
+  if (opcoes.mercado) {
+    psql(container, montarSqlMercado(DEMO_EMAIL), executar);
+    log("Mercado FICTICIO gravado: cotacoes, historico, noticias (example.com), status das fontes e lista de acompanhamento.");
+  }
+
   // 4) Conferencia pelas RPCs reais.
-  const saida = psql(montarSqlConferencia(), executar).split(/\r?\n/).filter(Boolean);
+  const saida = psql(container, montarSqlConferencia(), executar).split(/\r?\n/).filter(Boolean);
   log("Posicoes (classe | codigo | quantidade | custo | valor atual | fonte):");
   for (const l of saida.filter((x) => x.startsWith("P|"))) log("  " + l.slice(2).replaceAll("|", " | "));
   log("Resumo (classe | posicoes | custo | valor atual | resultado):");
@@ -235,7 +289,7 @@ export async function main(deps = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().then(
+  main({ args: process.argv.slice(2) }).then(
     (codigo) => process.exit(codigo),
     (e) => {
       console.error(`ERRO: ${e instanceof Error ? e.message : "falha desconhecida"}`);
