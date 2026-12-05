@@ -60,7 +60,8 @@ export function lerSegredo(nome, { env = process.env, dadosDir, fs = { lstatSync
   try {
     caminho = resolverDentro(dadosDir, join("segredos", def.arquivo), { fs });
   } catch {
-    return null;
+    // resolverDentro so falha com link simbolico/juncao ou caminho fora da raiz: falha fechada, nunca "nao configurado"
+    throw new ErroConfig(`arquivo de segredo ${def.arquivo} invalido`);
   }
   let st;
   try {

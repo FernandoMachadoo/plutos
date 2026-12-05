@@ -8,7 +8,8 @@
 // Layout: registro de 245 posicoes (tipo 00 cabecalho, 01 cotacao, 99 rodape com a contagem). NC: conforme a
 // especificacao publica lembrada de memoria; NAO conferido com um arquivo real. Valide com `--sem-gravar`.
 import { createHash } from "node:crypto";
-import { createReadStream, lstatSync, readFileSync } from "node:fs";
+import { createReadStream, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ErroColeta } from "../lib/erros.mjs";
 import { dataSaoPaulo } from "../lib/calendario.mjs";
 import { resolverDentro } from "../lib/arquivos.mjs";
@@ -107,10 +108,22 @@ async function hashDoArquivo(caminho) {
   return h.digest("hex");
 }
 
+/**
+ * A allowlist ignora caixa, mas so o disco do Windows tambem ignora. No Linux procuramos o nome real em entrada/
+ * sem distinguir caixa; o nome encontrado difere do pedido apenas na caixa, entao continua dentro da allowlist.
+ */
+function nomeNoDisco(dadosDir, nome) {
+  try {
+    return readdirSync(join(dadosDir, "entrada")).find((f) => f.toLowerCase() === nome.toLowerCase()) ?? nome;
+  } catch {
+    return nome; // entrada/ ausente: o lstat abaixo reporta arquivo_ausente
+  }
+}
+
 /** Abre o arquivo do usuario (TXT ou ZIP) como fluxo de bytes, aplicando todos os limites. */
 export function abrirArquivo(dadosDir, nome) {
   if (typeof nome !== "string" || !NOME_PERMITIDO.test(nome)) throw new ErroColeta("arquivo_invalido");
-  const caminho = resolverDentro(dadosDir, `entrada/${nome}`);
+  const caminho = resolverDentro(dadosDir, `entrada/${nomeNoDisco(dadosDir, nome)}`);
   let st;
   try {
     st = lstatSync(caminho);
